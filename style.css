@@ -704,3 +704,39 @@ body:not(.dark-mode) .col-bar.have-bar { background: #64748b; }
   color: var(--accent-teal);
 }
 /* ==================== [HẾT CỤM CSS KPI INTERACTIVE] ==================== */
+/* =====================================================================
+   [CỤM CSS CHỐNG NHẢY] CỐ ĐỊNH Ô NHẬP SỐ & CHỐNG GIẬT MÀN HÌNH KHI GÕ
+   ===================================================================== */
+/* Ẩn nút mũi tên tăng giảm trong ô số để tránh bấm nhầm hoặc lăn chuột nhảy số */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Cố định kích thước ô nhập liệu và cột số để bảng không bị co giãn ngang */
+.tbl-input {
+  width: 78px !important;
+  min-width: 78px !important;
+  max-width: 78px !important;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.wk-input {
+  width: 72px !important;
+  min-width: 72px !important;
+  max-width: 72px !important;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+td.num, th.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pph-cell, .cap-cell, .op-s1, .op-s2, .row-rate {
+  min-width: 76px;
+}
+/* ==================== [HẾT CỤM CSS CHỐNG NHẢY] ==================== */
