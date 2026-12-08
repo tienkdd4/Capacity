@@ -1305,7 +1305,7 @@ function renderDashboard() {
   }).join('');
 }
 // =====================================================================
-// [KHUNG 16/20] GIAO DIỆN ĐIỀU PHỐI CHIA ĐÔI CA 1 - CA 2 TRỰC QUAN
+// [KHUNG 16/20] ĐIỀU PHỐI NHÂN LỰC NỘI BỘ TỪNG CA (CA 1 RIÊNG - CA 2 RIÊNG)
 // =====================================================================
 function buildShiftPlanData(areaStats, shiftKey) {
   let surplus = [];
@@ -1313,44 +1313,65 @@ function buildShiftPlanData(areaStats, shiftKey) {
   let moves = [];
   let otAlerts = [];
 
+  // Chỉ lọc và ghép cặp các line trong CÙNG MỘT CA (shiftKey = 'S1' hoặc 'S2')
   areaStats.forEach(st => {
     const gapVal = shiftKey === 'S1' ? st.gap1 : st.gap2;
     const needVal = shiftKey === 'S1' ? st.need1 : st.need2;
     const haveVal = shiftKey === 'S1' ? st.have1 : st.have2;
+
     if (gapVal >= 0.3) {
-      surplus.push({ area: st.area, avail: gapVal, origAvail: gapVal, have: haveVal, need: needVal });
+      surplus.push({
+        area: st.area,
+        avail: gapVal,
+        origAvail: gapVal,
+        have: haveVal,
+        need: needVal
+      });
     } else if (gapVal <= -0.3) {
-      deficit.push({ area: st.area, short: Math.abs(gapVal), origShort: Math.abs(gapVal), have: haveVal, need: needVal });
+      deficit.push({
+        area: st.area,
+        short: Math.abs(gapVal),
+        origShort: Math.abs(gapVal),
+        have: haveVal,
+        need: needVal
+      });
     }
   });
 
+  // Ưu tiên lấy từ line dư nhiều nhất trong cùng ca để bù cho line thiếu nhiều nhất trong cùng ca
   surplus.sort((a, b) => b.avail - a.avail);
   deficit.sort((a, b) => b.short - a.short);
 
   let sIdx = 0, dIdx = 0;
   while (sIdx < surplus.length && dIdx < deficit.length) {
-    const giver = surplus[sIdx], receiver = deficit[dIdx];
+    const giver = surplus[sIdx];
+    const receiver = deficit[dIdx];
     const moveOp = Math.min(giver.avail, receiver.short);
+
     if (moveOp >= 0.3) {
       moves.push({
         from: giver.area,
         to: receiver.area,
         op: moveOp,
+        giverAvailBefore: giver.avail,
         recNeed: receiver.need,
         recHave: receiver.have,
         isFull: (receiver.short - moveOp) < 0.3
       });
     }
+
     giver.avail -= moveOp;
     receiver.short -= moveOp;
     if (giver.avail < 0.3) sIdx++;
     if (receiver.short < 0.3) dIdx++;
   }
 
+  // Nếu đã dùng hết toàn bộ OP dư của riêng ca này mà vẫn còn line thiếu -> Cảnh báo tăng ca / giãn target
+  const workHours = (parseFloat(document.getElementById('workMinutes').value) || 620) / 60;
   while (dIdx < deficit.length) {
     const rem = deficit[dIdx];
     if (rem.short >= 0.3) {
-      const otHours = ((rem.short * 10.33) / Math.max(1, rem.have)).toFixed(1);
+      const otHours = ((rem.short * workHours) / Math.max(1, rem.have)).toFixed(1);
       otAlerts.push({
         area: rem.area,
         short: rem.short,
@@ -1368,6 +1389,7 @@ function buildShiftPlanData(areaStats, shiftKey) {
 function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
   const plan = buildShiftPlanData(areaStats, shiftKey);
   const totalActions = plan.moves.length + plan.otAlerts.length;
+  const shiftShortLabel = shiftKey === 'S1' ? 'Ca 1' : 'Ca 2';
 
   let movesHtml = plan.moves.map(m => {
     const safeTo = m.to.replace(/'/g, "\\'");
@@ -1377,12 +1399,12 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
 
     return '<div class="move-action-card">' +
       '<div class="move-flow-row">' +
-        '<span class="line-node">' + m.from + '</span>' +
+        '<span class="line-node">' + m.from + ' <small style="color:var(--text-sub); font-weight:600;">(' + shiftShortLabel + ')</small></span>' +
         '<span class="move-arrow-pill">➔ +' + m.op.toFixed(1) + ' OP ➔</span>' +
-        '<span class="line-node">' + m.to + '</span>' +
+        '<span class="line-node">' + m.to + ' <small style="color:var(--text-sub); font-weight:600;">(' + shiftShortLabel + ')</small></span>' +
       '</div>' +
       '<div class="move-sub-meta">' +
-        '<span>Line nhận: Có <b>' + m.recHave.toFixed(0) + '</b> / Cần <b>' + m.recNeed.toFixed(1) + '</b> OP • ' + statusTag + '</span>' +
+        '<span>Nội bộ ' + shiftShortLabel + ': Có <b>' + m.recHave.toFixed(0) + '</b> / Cần <b>' + m.recNeed.toFixed(1) + '</b> OP • ' + statusTag + '</span>' +
         '<button class="btn-trace-pill" style="padding:3px 9px;" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeTo + '\')">Sửa ↗</button>' +
       '</div>' +
     '</div>';
@@ -1392,29 +1414,29 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
     const safeArea = o.area.replace(/'/g, "\\'");
     return '<div class="move-action-card ot-warn">' +
       '<div class="move-flow-row">' +
-        '<span class="line-node">🔥 ' + o.area + '</span>' +
-        '<span class="ot-warn-pill">Thiếu ' + o.short.toFixed(1) + ' OP (Hết nguồn bù)</span>' +
+        '<span class="line-node">🔥 ' + o.area + ' (' + shiftShortLabel + ')</span>' +
+        '<span class="ot-warn-pill">Thiếu ' + o.short.toFixed(1) + ' OP (Hết nguồn ' + shiftShortLabel + ')</span>' +
       '</div>' +
       '<div class="move-sub-meta">' +
-        '<span>Đề xuất tăng ca: <b>+' + o.otHours + 'h/người</b> (' + o.have.toFixed(0) + ' OP)</span>' +
+        '<span>Không lấy chéo ca • Đề xuất tăng ca: <b>+' + o.otHours + 'h/người</b> (' + o.have.toFixed(0) + ' OP)</span>' +
         '<button class="btn-trace-pill" style="padding:3px 9px;" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeArea + '\')">Sửa ↗</button>' +
       '</div>' +
     '</div>';
   }).join('');
 
   if (totalActions === 0) {
-    movesHtml = '<div style="padding:14px; text-align:center; border-radius:12px; background:rgba(16,185,129,0.08); color:var(--accent-emerald); font-weight:700; font-size:13px;">✅ Không có chuyền nào thiếu nhân lực trong ca này</div>';
+    movesHtml = '<div style="padding:14px; text-align:center; border-radius:12px; background:rgba(16,185,129,0.08); color:var(--accent-emerald); font-weight:700; font-size:13px;">✅ Nội bộ ' + shiftShortLabel + ' đã cân bằng, không có line nào thiếu OP</div>';
   }
 
   let poolHtml = '';
   if (plan.idleSurplus.length > 0) {
     const chips = plan.idleSurplus.map(s => {
       const safeA = s.area.replace(/'/g, "\\'");
-      return '<span class="surplus-chip" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeA + '\')" title="Có ' + s.have.toFixed(0) + ' / Cần ' + s.need.toFixed(1) + ' OP">' +
+      return '<span class="surplus-chip" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeA + '\')" title="' + shiftShortLabel + ': Có ' + s.have.toFixed(0) + ' / Cần ' + s.need.toFixed(1) + ' OP">' +
         s.area + ' <b style="color:var(--accent-emerald);">+' + s.avail.toFixed(1) + '</b></span>';
     }).join('');
     poolHtml = '<div class="surplus-pool-box">' +
-      '<div class="surplus-pool-title">🟢 Nguồn OP còn dư sẵn sàng hỗ trợ / làm 5S (' + plan.idleSurplus.length + ' line)</div>' +
+      '<div class="surplus-pool-title">🟢 Nguồn OP dư trong ' + shiftShortLabel + ' sẵn sàng điều chuyển (' + plan.idleSurplus.length + ' line)</div>' +
       '<div class="surplus-chips-wrap">' + chips + '</div>' +
     '</div>';
   }
@@ -1422,7 +1444,7 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
   return '<div class="shift-col-box">' +
     '<div class="shift-col-header">' +
       '<span class="badge-shift-pill ' + badgeCls + '" style="font-size:13px; padding:5px 12px;">' + title + '</span>' +
-      '<span style="font-size:12px; font-weight:800; color:var(--text-sub);">' + totalActions + ' lệnh điều phối</span>' +
+      '<span style="font-size:12px; font-weight:800; color:var(--text-sub);">' + totalActions + ' lệnh điều phối ' + shiftShortLabel + '</span>' +
     '</div>' +
     movesHtml + otHtml + poolHtml +
   '</div>';
@@ -1430,14 +1452,14 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
 
 function renderTransferTableHtml(areaStats, shiftMode) {
   if (shiftMode === 'S1') {
-    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml('S1', '☀️ CA 1 (NGÀY)', 'badge-s1', areaStats) + '</div>';
+    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml('S1', '☀️ CA 1 (CHỈ ĐIỀU PHỐI NỘI BỘ CA 1)', 'badge-s1', areaStats) + '</div>';
   }
   if (shiftMode === 'S2') {
-    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml('S2', '🌙 CA 2 (ĐÊM)', 'badge-s2', areaStats) + '</div>';
+    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml('S2', '🌙 CA 2 (CHỈ ĐIỀU PHỐI NỘI BỘ CA 2)', 'badge-s2', areaStats) + '</div>';
   }
   return '<div class="shift-split-grid" style="grid-column:1/-1;">' +
-    renderSingleShiftColumnHtml('S1', '☀️ CA 1 (NGÀY)', 'badge-s1', areaStats) +
-    renderSingleShiftColumnHtml('S2', '🌙 CA 2 (ĐÊM)', 'badge-s2', areaStats) +
+    renderSingleShiftColumnHtml('S1', '☀️ CA 1 (NỘI BỘ CA 1)', 'badge-s1', areaStats) +
+    renderSingleShiftColumnHtml('S2', '🌙 CA 2 (NỘI BỘ CA 2)', 'badge-s2', areaStats) +
   '</div>';
 }
 
@@ -1449,7 +1471,7 @@ function openTransferPopupModal() {
   const modalBox = document.querySelector('#reasonModal .modal-box');
   if (modalBox) modalBox.classList.add('wide-modal');
 
-  document.getElementById('reasonModalTitle').innerText = '🔀 BẢNG LỆNH ĐIỀU PHỐI NHÂN LỰC THEO CA (' + date + ')';
+  document.getElementById('reasonModalTitle').innerText = '🔀 BẢNG LỆNH ĐIỀU PHỐI NHÂN LỰC THEO ĐÚNG CA (' + date + ')';
   document.getElementById('reasonModalBody').innerHTML =
     renderTransferTableHtml(stats.areaStats, shiftMode) +
     '<div class="filter-controls" style="justify-content:center; margin-top:16px; gap:12px;">' +
@@ -1471,9 +1493,11 @@ function generateDetailedTransferPlan(date, areaStats, shiftMode) {
                     (shiftMode === 'S2' ? p2.moves.length + p2.otAlerts.length :
                     (p1.moves.length + p1.otAlerts.length + p2.moves.length + p2.otAlerts.length)));
 
-  badge.innerHTML = '<span style="cursor:pointer;" onclick="openTransferPopupModal()" title="Bấm để mở cửa sổ Popup phóng to">🔍 ' + totalCmds + ' lệnh điều chuyển (' + date + ') — Phóng to ↗</span>';
+  badge.innerHTML = '<span style="cursor:pointer;" onclick="openTransferPopupModal()" title="Bấm để mở cửa sổ Popup phóng to">🔍 ' + totalCmds + ' lệnh điều chuyển cùng ca (' + date + ') — Phóng to ↗</span>';
   box.innerHTML = renderTransferTableHtml(areaStats, shiftMode);
 }
+// ==================== [HẾT KHUNG JS 16/20] ====================
+
 // =====================================================================
 // [KHUNG 17/20] BẢNG CÂN ĐỐI LUÂN CHUYỂN, BÁO CÁO KẾT QUẢ & LỊCH SỬ LỖI
 // =====================================================================
