@@ -1,7 +1,7 @@
 // =====================================================================
 // [CỤM JS 1] CẤU HÌNH HỆ THỐNG & CSS DROP LIST NỔI LÊN TRÊN MỌI PANEL
 // =====================================================================
-const DEFAULT_GAS_URL="https://script.google.com/macros/s/AKfycbyQuykxw8fTeqnVfwPZXIJu_sO1StDa9KcQOXdHC2cTi0nVQFwv_cofrZGS39fkL1Zt/exec"; // <-- DÁN LINK WEB APP GOOGLE APPS SCRIPT VÀO ĐÂY
+const DEFAULT_GAS_URL ="https://script.google.com/macros/s/AKfycbz_y4LfXOELwOuXW4ryjc2lSwL0D0zruhR1gnN03B58A_l2LUEX2KjtdXW1Edl3kW4m/exec"; // <-- DÁN LINK WEB APP GOOGLE APPS SCRIPT VÀO ĐÂY
 const ADMIN_PASS = "1234";  // <-- MẬT KHẨU ĐỂ THÊM / SỬA / XÓA
 
 const DEFAULT_AREAS = ["EOL", "HOD assembly", "Taping HOD", "Wire harness", "Stitching", "Taping", "Punching", "Soldering"];
@@ -127,7 +127,9 @@ function onPeriodModeChange() {
 }
 
 function getAreas() {
-  return Object.keys(db).length > 0 ? Object.keys(db) : DEFAULT_AREAS;
+  const ignored = ['baocao_lichsu', '_cloudstate', 'summary', 'nhansu_dinhmuc'];
+  const keys = Object.keys(db).filter(k => !ignored.includes(k.toLowerCase().trim()));
+  return keys.length > 0 ? keys : DEFAULT_AREAS;
 }
 
 function getAllUniqueProjects(areaName) {
@@ -163,6 +165,7 @@ window.addEventListener('scroll', function(e) {
   document.querySelectorAll('.multi-proj-menu.open').forEach(m => m.classList.remove('open'));
 }, true);
 // ==================== [HẾT CỤM JS 3] ====================
+
 // =====================================================================
 // [CỤM JS 4] CHỌN PROJECT & TỰ ĐỘNG GỢI Ý MÃ HÀNG THEO PROJECT ĐANG CHỌN
 // =====================================================================
@@ -271,67 +274,137 @@ function resetDashFilter() {
 
 initYearAndMonthControls();
 // ==================== [HẾT CỤM JS 4] ====================
+// // =====================================================================
+// [CỤM JS 5] ĐỌC FILE EXCEL CT, XÓA MÃ TRÙNG & XÓA SẠCH DỮ LIỆU CT CŨ
 // =====================================================================
-// [CỤM JS 5] ĐỌC FILE EXCEL CYCLETIME ĐA SHEET & CHUẨN HÓA DỮ LIỆU
-// =====================================================================
+function deduplicateWorkbookData(wbObj) {
+  const cleanedWb = {};
+  for (const area in wbObj) {
+    const rows = wbObj[area] || new Array();
+    const map = new Map();
+    rows.forEach(r => {
+      const proj = String(r['Project'] || '').trim();
+      const fg = String(r['Finish goods'] || '').trim();
+      const ct = parseFloat(r['Cycletime']) || 0;
+      if (!fg) return;
+
+      const uniqueKey = fg.toLowerCase();
+      if (!map.has(uniqueKey)) {
+        map.set(uniqueKey, { 'Project': proj, 'Finish goods': fg, 'Cycletime': ct });
+      } else {
+        const existing = map.get(uniqueKey);
+        if (ct > 0) existing['Cycletime'] = ct;
+        if (proj) existing['Project'] = proj;
+      }
+    });
+    cleanedWb[area] = Array.from(map.values());
+  }
+  return cleanedWb;
+}
+
+async function clearAllCtData() {
+  if (!checkAdminPermission()) return;
+  if (!confirm('Bạn có chắc chắn muốn XÓA SẠCH toàn bộ danh sách Cycletime hiện tại để nạp file mới không?\n(Dữ liệu Target/Output lịch sử vẫn được giữ an toàn)')) return;
+
+  db = {};
+  localStorage.removeItem('factory_ct_db');
+  countdown = 30;
+  initAllViews();
+  setStatus('Đã xóa sạch toàn bộ dữ liệu CT cũ...');
+
+  const gasUrl = localStorage.getItem('gas_web_app_url');
+  if (gasUrl) {
+    try {
+      await fetch(gasUrl, {
+        method: 'POST',
+        body: JSON.stringify({ clearWorkbook: true, workbook: {}, shiftData: shiftData, shiftOpHave: shiftOpHave, baseOpStaff: baseOpStaff })
+      });
+      setStatus('Đã xóa sạch CT cũ trên cả Web & Google Sheet! Bạn có thể Upload file mới ngay.');
+    } catch (err) {
+      setStatus('Đã xóa trên trình duyệt, lỗi khi xóa trên Sheet: ' + err.message);
+    }
+  }
+}
+
 function handleExcelUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
-  setStatus('Đang đọc file Excel...');
+  countdown = 60; // Tạm dừng tự động tải ngược từ Google Sheet trong 60s để ưu tiên file mới
+  setStatus('Đang đọc file Excel & lọc bỏ mã trùng...');
 
   const reader = new FileReader();
   reader.onload = async function(e) {
-    const data = new Uint8Array(e.target.result);
-    const workbook = XLSX.read(data, { type: 'array' });
-    const parsedWorkbook = {};
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const parsedWorkbook = {};
 
-    workbook.SheetNames.forEach(sheetName => {
-      if (sheetName.toLowerCase().includes('summary')) return;
-      const worksheet = workbook.Sheets[sheetName];
-      const matrix = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+      workbook.SheetNames.forEach(sheetName => {
+        if (sheetName.toLowerCase().includes('summary')) return;
+        const worksheet = workbook.Sheets[sheetName];
+        const matrix = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
-      let headerIdx = 0;
-      for (let i = 0; i < Math.min(5, matrix.length); i++) {
-        const rowStr = matrix[i].join(' ').toLowerCase();
-        if (rowStr.includes('project') || rowStr.includes('finish') || rowStr.includes('cycle') || rowStr.includes('ct')) {
-          headerIdx = i; break;
+        let headerIdx = 0;
+        for (let i = 0; i < Math.min(8, matrix.length); i++) {
+          const rowStr = (matrix[i] || new Array()).join(' ').toLowerCase();
+          if (rowStr.includes('project') || rowStr.includes('finish') || rowStr.includes('cycle') || rowStr.includes('ct') || rowStr.includes('part')) {
+            headerIdx = i; break;
+          }
         }
+
+        const headers = (matrix[headerIdx] || new Array()).map(h => String(h).trim().toLowerCase());
+        let projCol = headers.findIndex(h => h.includes('project') || h.includes('model') || h.includes('dự án'));
+        let fgCol = headers.findIndex(h => h.includes('finish') || h.includes('part') || h.includes('wire') || h.includes('kit') || h.includes('mã'));
+        let ctCol = headers.findIndex(h => h.includes('cycle') || h === 'ct' || h.includes('total') || h.includes('time'));
+
+        if (projCol === -1) projCol = 0;
+        if (fgCol === -1) fgCol = 1;
+        if (ctCol === -1) ctCol = 2;
+
+        let lastProject = '';
+        const cleanedRows = new Array();
+        for (let i = headerIdx + 1; i < matrix.length; i++) {
+          const row = matrix[i];
+          if (!row || row.length === 0) continue;
+          const proj = String(row[projCol] || '').trim();
+          if (proj !== '') lastProject = proj;
+          const fg = String(row[fgCol] || '').trim();
+          const ct = parseFloat(row[ctCol]) || 0;
+          if (fg !== '' && !fg.toLowerCase().includes('total')) {
+            cleanedRows.push({ 'Project': lastProject, 'Finish goods': fg, 'Cycletime': ct });
+          }
+        }
+        if (cleanedRows.length > 0) parsedWorkbook[sheetName] = cleanedRows;
+      });
+
+      const finalDb = deduplicateWorkbookData(parsedWorkbook);
+      const areaKeys = Object.keys(finalDb);
+      if (areaKeys.length === 0) {
+        alert('Không đọc được dữ liệu từ file Excel này! Hãy kiểm tra lại tên cột (Project, Finish goods, Cycletime).');
+        event.target.value = '';
+        return;
       }
 
-      const headers = (matrix[headerIdx] || new Array()).map(h => String(h).trim().toLowerCase());
-      let projCol = headers.findIndex(h => h.includes('project'));
-      let fgCol = headers.findIndex(h => h.includes('finish') || h.includes('part') || h.includes('wire') || h.includes('kit') || h.includes('mã'));
-      let ctCol = headers.findIndex(h => h.includes('cycle') || h === 'ct' || h.includes('total'));
+      db = finalDb;
+      currentCtArea = areaKeys[0];
+      currentTargetArea = areaKeys[0];
+      currentWeeklyArea = areaKeys[0];
+      localStorage.setItem('factory_ct_db', JSON.stringify(db));
 
-      if (projCol === -1) projCol = 0;
-      if (fgCol === -1) fgCol = 1;
-      if (ctCol === -1) ctCol = 2;
-
-      let lastProject = '';
-      const cleanedRows = new Array();
-      for (let i = headerIdx + 1; i < matrix.length; i++) {
-        const row = matrix[i];
-        if (!row || row.length === 0) continue;
-        const proj = String(row[projCol] || '').trim();
-        if (proj !== '') lastProject = proj;
-        const fg = String(row[fgCol] || '').trim();
-        const ct = parseFloat(row[ctCol]) || 0;
-        if (fg !== '' && !fg.toLowerCase().includes('total')) {
-          cleanedRows.push({ 'Project': lastProject, 'Finish goods': fg, 'Cycletime': ct });
-        }
-      }
-      if (cleanedRows.length > 0) parsedWorkbook[sheetName] = cleanedRows;
-    });
-
-    db = parsedWorkbook;
-    localStorage.setItem('factory_ct_db', JSON.stringify(db));
-    initAllViews();
-    await syncAllDataToCloud();
+      initAllViews();
+      await syncAllDataToCloud();
+      countdown = 30;
+      setStatus('Đã nạp thành công ' + areaKeys.length + ' khu vực từ file Excel mới!');
+    } catch (err) {
+      alert('Lỗi đọc file Excel: ' + err.message);
+    }
     event.target.value = '';
   };
   reader.readAsArrayBuffer(file);
 }
 // ==================== [HẾT CỤM JS 5] ====================
+
+
 // =====================================================================
 // [CỤM JS 6] NHÂN SỰ MẶC ĐỊNH CỦA CÁC LINE (SỐ NGUYÊN, GÕ TRỰC TIẾP MƯỢT)
 // =====================================================================
@@ -643,9 +716,15 @@ function renderTargetTable() {
   recalculateCurrentArea();
 }
 // ==================== [HẾT CỤM JS 8] ====================
-// // =====================================================================
-// [CỤM JS 9] TÍNH TOÁN PPH/GIỜ, OP CẦN & TẠO THẺ KPI TƯƠNG TÁC TRUY VẾT
 // =====================================================================
+// [CỤM JS 9] HÀM FORMAT SỐ OP GỌN GÀNG, TÍNH PPH/GIỜ & THẺ KPI TƯƠNG TÁC
+// =====================================================================
+function fmtOp(val, maxDec) {
+  const n = Number(val) || 0;
+  const dec = maxDec !== undefined ? maxDec : 2;
+  return parseFloat(n.toFixed(dec)).toString();
+}
+
 function recalculateCurrentArea() {
   const date = document.getElementById('planDate').value;
   const workMin = parseFloat(document.getElementById('workMinutes').value) || 620;
@@ -677,8 +756,8 @@ function recalculateCurrentArea() {
       pphEl.innerHTML = reqPph > 0 ? ('<span class="pph-badge">' + Math.ceil(reqPph) + ' pcs/h</span>') : '-';
     }
 
-    tr.querySelector('.op-s1').innerText = need1.toFixed(2);
-    tr.querySelector('.op-s2').innerText = need2.toFixed(2);
+    tr.querySelector('.op-s1').innerText = fmtOp(need1, 2);
+    tr.querySelector('.op-s2').innerText = fmtOp(need2, 2);
 
     const rateEl = tr.querySelector('.row-rate');
     const noteCell = tr.querySelector('.row-note-cell');
@@ -688,7 +767,7 @@ function recalculateCurrentArea() {
 
     if (rowT > 0) {
       const pct = (rowO / rowT) * 100;
-      rateEl.innerHTML = '<span class="loss-pill ' + (pct >= 100 ? 'pill-green' : 'pill-red') + '">' + pct.toFixed(1) + '%</span>';
+      rateEl.innerHTML = '<span class="loss-pill ' + (pct >= 100 ? 'pill-green' : 'pill-red') + '">' + fmtOp(pct, 1) + '%</span>';
       if (noteCell) {
         if (rowO < rowT || hasNote) {
           const btnCls = hasNote ? 'btn-note-saved' : 'btn-note-warn';
@@ -708,12 +787,12 @@ function recalculateCurrentArea() {
   });
 
   const sumAllT = t1 + t2, sumAllO = o1 + o2;
-  const allPct = sumAllT > 0 ? ((sumAllO / sumAllT) * 100).toFixed(1) + '%' : '-';
+  const allPct = sumAllT > 0 ? fmtOp((sumAllO / sumAllT) * 100, 1) + '%' : '-';
 
   document.getElementById('targetTableFoot').innerHTML = '<tr><td colspan="5">TỔNG CỘNG KHU VỰC (' + currentTargetArea + ')</td>' +
     '<td class="num" style="color:var(--accent-teal);">' + (sumPph > 0 ? Math.ceil(sumPph) + ' pcs/h' : '-') + '</td>' +
-    '<td class="num">' + t1.toLocaleString() + '</td><td class="num">' + o1.toLocaleString() + '</td><td class="num" style="color:var(--accent-teal);">' + op1.toFixed(2) + '</td>' +
-    '<td class="num">' + t2.toLocaleString() + '</td><td class="num">' + o2.toLocaleString() + '</td><td class="num" style="color:var(--accent-teal);">' + op2.toFixed(2) + '</td>' +
+    '<td class="num">' + t1.toLocaleString() + '</td><td class="num">' + o1.toLocaleString() + '</td><td class="num" style="color:var(--accent-teal);">' + fmtOp(op1, 2) + '</td>' +
+    '<td class="num">' + t2.toLocaleString() + '</td><td class="num">' + o2.toLocaleString() + '</td><td class="num" style="color:var(--accent-teal);">' + fmtOp(op2, 2) + '</td>' +
     '<td class="num">' + allPct + '</td><td></td></tr>';
 
   const have1 = parseFloat(document.getElementById('opHaveShift1').value) || 0;
@@ -721,8 +800,8 @@ function recalculateCurrentArea() {
   const gap1 = have1 - op1, gap2 = have2 - op2;
 
   document.getElementById('areaShiftSummary').innerHTML =
-    '<div><b>CA 1:</b> Target <b>' + t1.toLocaleString() + '</b> | Output <b>' + o1.toLocaleString() + '</b> | OP Cần <b>' + op1.toFixed(2) + '</b> / Có <b>' + have1 + '</b> | Gap <span class="' + (gap1 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap1 >= 0 ? '+' : '') + gap1.toFixed(2) + '</span></div>' +
-    '<div><b>CA 2:</b> Target <b>' + t2.toLocaleString() + '</b> | Output <b>' + o2.toLocaleString() + '</b> | OP Cần <b>' + op2.toFixed(2) + '</b> / Có <b>' + have2 + '</b> | Gap <span class="' + (gap2 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap2 >= 0 ? '+' : '') + gap2.toFixed(2) + '</span></div>';
+    '<div><b>CA 1:</b> Target <b>' + t1.toLocaleString() + '</b> | Output <b>' + o1.toLocaleString() + '</b> | OP Cần <b>' + fmtOp(op1, 2) + '</b> / Có <b>' + fmtOp(have1, 1) + '</b> | Gap <span class="' + (gap1 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap1 >= 0 ? '+' : '') + fmtOp(gap1, 2) + '</span></div>' +
+    '<div><b>CA 2:</b> Target <b>' + t2.toLocaleString() + '</b> | Output <b>' + o2.toLocaleString() + '</b> | OP Cần <b>' + fmtOp(op2, 2) + '</b> / Có <b>' + fmtOp(have2, 1) + '</b> | Gap <span class="' + (gap2 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap2 >= 0 ? '+' : '') + fmtOp(gap2, 2) + '</span></div>';
 }
 
 function buildNeonKpiCard(title, subTop, valText, pillText, pillClass, valClass, pct, ringColor, isWarn, clickAction) {
@@ -745,6 +824,7 @@ function buildNeonKpiCard(title, subTop, valText, pillText, pillClass, valClass,
     '<div class="ring-label">' + Math.round(pct) + '%</div></div></div>';
 }
 // ==================== [HẾT CỤM JS 9] ====================
+
 //=====================================================================
 // [CỤM JS 10] TÍNH TOÁN CHỈ SỐ TỔNG HỢP THEO NGÀY / TUẦN / THÁNG / NĂM
 // =====================================================================
@@ -1013,7 +1093,7 @@ function openKpiDetailPopup(mode) {
         : '<span class="loss-pill pill-green">Đạt 100%</span>';
       return '<tr><td><b>' + st.area + '</b></td><td class="num">' + st.t.toLocaleString() + '</td>' +
         '<td class="num" style="font-weight:800; color:var(--accent-teal);">' + st.forecast.toLocaleString() + '</td>' +
-        '<td class="num">' + st.forecastRate.toFixed(1) + '%</td><td>' + badge + '</td>' +
+        '<td class="num">' + fmtOp(st.forecastRate, 1) + '%</td><td>' + badge + '</td>' +
         '<td style="text-align:center;"><button class="btn-trace-pill" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeA + '\')">Truy vết →</button></td></tr>';
     }).join('');
     tableRows = '<table class="pro-alert-table"><thead><tr><th>Khu Vực</th><th class="num">Kế Hoạch</th><th class="num">Dự Báo Đạt</th><th class="num">Khả Thi</th><th>Đánh Giá</th><th style="text-align:center;">Liên Kết</th></tr></thead><tbody>' + bodyRows + '</tbody></table>';
@@ -1023,9 +1103,9 @@ function openKpiDetailPopup(mode) {
     const bodyRows = stats.areaStats.map(st => {
       const safeA = st.area.replace(/'/g, "\\'");
       const rag = getRagStatusInfo(st.need, st.have);
-      const gTxt = (st.gap >= 0 ? '+' : '') + st.gap.toFixed(2);
-      return '<tr><td><b>' + st.area + '</b></td><td class="num">' + st.have.toFixed(1) + ' OP</td>' +
-        '<td class="num" style="font-weight:800;">' + st.need.toFixed(2) + ' OP</td>' +
+      const gTxt = (st.gap >= 0 ? '+' : '') + fmtOp(st.gap, 2);
+      return '<tr><td><b>' + st.area + '</b></td><td class="num">' + fmtOp(st.have, 1) + ' OP</td>' +
+        '<td class="num" style="font-weight:800;">' + fmtOp(st.need, 2) + ' OP</td>' +
         '<td class="num ' + (st.gap < 0 ? 'gap-neg' : 'gap-pos') + '">' + gTxt + ' OP</td>' +
         '<td><span class="loss-pill ' + rag.pillCls + '">' + rag.label + '</span></td>' +
         '<td style="text-align:center;"><button class="btn-trace-pill" onclick="closeReasonModal(); jumpToDetail(\'transfer\', \'' + safeA + '\')">Điều phối →</button></td></tr>';
@@ -1041,9 +1121,9 @@ function openKpiDetailPopup(mode) {
       const bodyRows = lossAreas.map(st => {
         const safeA = st.area.replace(/'/g, "\\'");
         const lost = st.t - st.forecast;
-        return '<tr><td><b>' + st.area + '</b></td><td class="num gap-neg">-' + Math.abs(st.gap).toFixed(1) + ' OP</td>' +
+        return '<tr><td><b>' + st.area + '</b></td><td class="num gap-neg">-' + fmtOp(Math.abs(st.gap), 1) + ' OP</td>' +
           '<td class="num gap-neg">-' + lost.toLocaleString() + ' pcs</td>' +
-          '<td>Cần bổ sung <b>' + Math.abs(st.gap).toFixed(1) + ' OP</b> từ chuyền dư hoặc bố trí tăng ca bù</td>' +
+          '<td>Cần bổ sung <b>' + fmtOp(Math.abs(st.gap), 1) + ' OP</b> từ chuyền dư hoặc bố trí tăng ca bù</td>' +
           '<td style="text-align:center;"><button class="btn-trace-pill" onclick="closeReasonModal(); jumpToDetail(\'transfer\', \'' + safeA + '\')">Luân chuyển →</button></td></tr>';
       }).join('');
       tableRows = '<table class="pro-alert-table"><thead><tr><th>Khu Vực</th><th class="num">Thiếu OP</th><th class="num">Mất Sản Lượng</th><th>Đề Xuất Khắc Phục</th><th style="text-align:center;">Liên Kết</th></tr></thead><tbody>' + bodyRows + '</tbody></table>';
@@ -1062,6 +1142,7 @@ function openKpiDetailPopup(mode) {
   document.getElementById('reasonModal').classList.add('open');
 }
 // ==================== [HẾT CỤM JS 11C-1] ====================
+
 // =====================================================================
 // [CỤM JS 11C-2] HÀM HIỂN THỊ DASHBOARD TỔNG QUAN & KẾT NỐI THẺ KPI
 // =====================================================================
@@ -1098,13 +1179,13 @@ function renderDashboard() {
   const actualRate = stats.grandT > 0 ? (stats.grandO / stats.grandT) * 100 : 0;
   const forecastRate = stats.grandT > 0 ? (stats.grandForecast / stats.grandT) * 100 : 0;
   const loadPct = stats.grandHave > 0 ? (stats.grandNeed / stats.grandHave) * 100 : 0;
-  const gGapTxt = (grandGap >= 0 ? '+' : '') + grandGap.toFixed(2);
+  const gGapTxt = (grandGap >= 0 ? '+' : '') + fmtOp(grandGap, 2);
   const grandRag = getRagStatusInfo(stats.grandNeed, stats.grandHave);
 
   kpiContainer.innerHTML =
-    buildNeonKpiCard("DỰ BÁO ĐẠT ĐƯỢC", "Kế hoạch: " + stats.grandT.toLocaleString() + " pcs", stats.grandForecast.toLocaleString(), "Khả thi theo OP: " + forecastRate.toFixed(1) + "%", "pill-purple", "val-purple", forecastRate, "#f97316", forecastRate < 95, "openKpiDetailPopup('FORECAST')") +
-    buildNeonKpiCard("THỰC TẾ ĐẠT ĐƯỢC", "So với Dự báo: " + (stats.grandO - stats.grandForecast >= 0 ? "+" : "") + (stats.grandO - stats.grandForecast).toLocaleString(), stats.grandO.toLocaleString(), "Tỷ lệ đạt Target: " + actualRate.toFixed(1) + "%", actualRate >= 95 ? "pill-green" : "pill-teal", "val-blue", actualRate, "#2dd4bf", false, "jumpToDetail('results', '')") +
-    buildNeonKpiCard("TẢI NHÂN LỰC (OP CẦN)", "Hiện có: " + stats.grandHave.toFixed(1) + " OP", stats.grandNeed.toFixed(2) + " OP", "Vùng tải: " + grandRag.label, grandRag.pillCls, "val-green", loadPct, loadPct > 100 ? "#f43f5e" : (loadPct >= 85 ? "#10b981" : "#f59e0b"), loadPct > 100, "openKpiDetailPopup('LOAD')") +
+    buildNeonKpiCard("DỰ BÁO ĐẠT ĐƯỢC", "Kế hoạch: " + stats.grandT.toLocaleString() + " pcs", stats.grandForecast.toLocaleString(), "Khả thi theo OP: " + fmtOp(forecastRate, 1) + "%", "pill-purple", "val-purple", forecastRate, "#f97316", forecastRate < 95, "openKpiDetailPopup('FORECAST')") +
+    buildNeonKpiCard("THỰC TẾ ĐẠT ĐƯỢC", "So với Dự báo: " + (stats.grandO - stats.grandForecast >= 0 ? "+" : "") + (stats.grandO - stats.grandForecast).toLocaleString(), stats.grandO.toLocaleString(), "Tỷ lệ đạt Target: " + fmtOp(actualRate, 1) + "%", actualRate >= 95 ? "pill-green" : "pill-teal", "val-blue", actualRate, "#2dd4bf", false, "jumpToDetail('results', '')") +
+    buildNeonKpiCard("TẢI NHÂN LỰC (OP CẦN)", "Hiện có: " + fmtOp(stats.grandHave, 1) + " OP", fmtOp(stats.grandNeed, 2) + " OP", "Vùng tải: " + grandRag.label, grandRag.pillCls, "val-green", loadPct, loadPct > 100 ? "#f43f5e" : (loadPct >= 85 ? "#10b981" : "#f59e0b"), loadPct > 100, "openKpiDetailPopup('LOAD')") +
     buildNeonKpiCard("CÂN ĐỐI GAP NHÂN LỰC", "Dư (+) / Thiếu (-) toàn xưởng", gGapTxt + " OP", grandGap < 0 ? "Phát hiện thiếu OP" : "Đủ nhân lực đáp ứng", grandGap < 0 ? "pill-red" : "pill-green", grandGap < 0 ? "val-red" : "val-green", Math.min(100, Math.abs(grandGap) * 10), grandGap < 0 ? "#f43f5e" : "#2dd4bf", grandGap < 0, "openTransferPopupModal()");
 
   renderCapacityBottleneckChart(stats.areaStats);
@@ -1121,7 +1202,7 @@ function renderDashboard() {
   const fcastPanel = document.getElementById('forecastGapPanel');
   fcastPanel.className = 'kpi-grid-3';
   fcastPanel.innerHTML =
-    buildNeonKpiCard("1. KẾ HOẠCH (TARGET) VS DỰ BÁO", "Kế hoạch: " + stats.grandT.toLocaleString() + " pcs", stats.grandForecast.toLocaleString() + " pcs", "Đáp ứng: " + stats.grandHave.toFixed(1) + " OP hiện có", "pill-teal", "val-blue", forecastRate, "#2dd4bf", false, "jumpToDetail('input-target', '')") +
+    buildNeonKpiCard("1. KẾ HOẠCH (TARGET) VS DỰ BÁO", "Kế hoạch: " + stats.grandT.toLocaleString() + " pcs", stats.grandForecast.toLocaleString() + " pcs", "Đáp ứng: " + fmtOp(stats.grandHave, 1) + " OP hiện có", "pill-teal", "val-blue", forecastRate, "#2dd4bf", false, "jumpToDetail('input-target', '')") +
     buildNeonKpiCard("2. HỤT DO THIẾU NHÂN LỰC", "Mất sản lượng do thiếu OP đầu ca", "-" + manpowerLoss.toLocaleString() + " pcs", manpowerLoss > 0 ? "Cần điều phối OP bù hụt" : "Đủ 100% nhân lực chuyền", manpowerLoss > 0 ? "pill-orange" : "pill-green", "val-orange", manLossPct, "#f97316", manpowerLoss > 0, "openKpiDetailPopup('MANPOWER_LOSS')") +
     buildNeonKpiCard("3. HIỆU SUẤT CHUYỀN (ACTUAL VS FORECAST)", hasActual ? ("Dự báo: " + stats.grandForecast.toLocaleString() + " pcs") : "Nhập Output cuối ca để đối chiếu", hasActual ? ((perfDiff >= 0 ? "+" : "") + perfDiff.toLocaleString() + " pcs") : "Chờ Output", hasActual ? (perfDiff >= 0 ? "Vượt năng suất dự báo" : "Hụt do dừng máy / thao tác") : "Đang theo dõi trong ca", hasActual ? (perfDiff >= 0 ? "pill-green" : "pill-red") : "pill-purple", "val-purple", perfRatioPct, hasActual ? (perfDiff >= 0 ? "#34d399" : "#f43f5e") : "#8b5cf6", hasActual && perfDiff < 0, "openAreaIssuesPopup('ALL')");
 
@@ -1130,11 +1211,11 @@ function renderDashboard() {
     const safeArea = st.area.replace(/'/g, "\\'");
     if (st.gap <= -0.3) {
       deficitCount++;
-      alerts.push('<div class="alert-item"><span>⚠️ <b>Quá tải Bottleneck tại ' + st.area + ':</b> Dự báo chỉ đạt <b>' + st.forecastRate.toFixed(1) + '%</b> (' + st.forecast.toLocaleString() + '/' + st.t.toLocaleString() + ' pcs) do thiếu <b>' + Math.abs(st.gap).toFixed(1) + ' OP</b>.</span>' +
+      alerts.push('<div class="alert-item"><span>⚠️ <b>Quá tải Bottleneck tại ' + st.area + ':</b> Dự báo chỉ đạt <b>' + fmtOp(st.forecastRate, 1) + '%</b> (' + st.forecast.toLocaleString() + '/' + st.t.toLocaleString() + ' pcs) do thiếu <b>' + fmtOp(Math.abs(st.gap), 1) + ' OP</b>.</span>' +
         '<button class="alert-link-btn" onclick="jumpToDetail(\'transfer\', \'' + safeArea + '\')">🔀 Xem phương án luân chuyển →</button></div>');
     }
     if (st.o > 0 && st.o < st.t) {
-      alerts.push('<div class="alert-item"><span>📉 <b>Chưa đạt Target tại ' + st.area + ':</b> Thực tế đạt <b>' + st.o.toLocaleString() + '</b> / ' + st.t.toLocaleString() + ' pcs (' + st.rate.toFixed(1) + '%).</span>' +
+      alerts.push('<div class="alert-item"><span>📉 <b>Chưa đạt Target tại ' + st.area + ':</b> Thực tế đạt <b>' + st.o.toLocaleString() + '</b> / ' + st.t.toLocaleString() + ' pcs (' + fmtOp(st.rate, 1) + '%).</span>' +
         '<button class="alert-link-btn" style="background:var(--accent-teal);" onclick="openAreaIssuesPopup(\'' + safeArea + '\')">🔍 Xem chi tiết nguyên nhân →</button></div>');
     }
   });
@@ -1155,11 +1236,11 @@ function renderDashboard() {
     const actColor = st.o >= st.forecast ? '#10b981' : '#f43f5e';
     const rag = getRagStatusInfo(st.need, st.have);
 
-    return '<div class="kpi-subcard" style="display:block; cursor:pointer;" onclick="openAreaIssuesPopup(\'' + safeArea + '\')">' +
+    return '<div class="kpi-subcard clickable-kpi" style="display:block;" onclick="openAreaIssuesPopup(\'' + safeArea + '\')">' +
       '<div class="vbar-top"><b>' + st.area + '</b><span class="loss-pill ' + rag.pillCls + '">' + rag.label + '</span></div>' +
       '<div class="dual-bar-wrap">' +
-        '<div class="bar-row"><span class="bar-lbl">Dự báo:</span><div class="bar-bg"><div class="vbar-fill" style="width:' + fPct + '%; background:#f97316;"></div></div><span class="bar-val-txt">' + st.forecastRate.toFixed(0) + '%</span></div>' +
-        '<div class="bar-row"><span class="bar-lbl">Thực tế:</span><div class="bar-bg"><div class="vbar-fill" style="width:' + aPct + '%; background:' + actColor + ';"></div></div><span class="bar-val-txt">' + (st.t > 0 ? st.rate.toFixed(0) + '%' : '-') + '</span></div>' +
+        '<div class="bar-row"><span class="bar-lbl">Dự báo:</span><div class="bar-bg"><div class="vbar-fill" style="width:' + fPct + '%; background:#f97316;"></div></div><span class="bar-val-txt">' + Math.round(st.forecastRate) + '%</span></div>' +
+        '<div class="bar-row"><span class="bar-lbl">Thực tế:</span><div class="bar-bg"><div class="vbar-fill" style="width:' + aPct + '%; background:' + actColor + ';"></div></div><span class="bar-val-txt">' + (st.t > 0 ? Math.round(st.rate) + '%' : '-') + '</span></div>' +
       '</div>' +
       '<div class="vbar-meta"><span>Target: <b>' + st.t.toLocaleString() + '</b></span><span>Dự báo: <b>' + st.forecast.toLocaleString() + '</b></span><span>Thực tế: <b>' + st.o.toLocaleString() + '</b></span></div>' +
     '</div>';
@@ -1411,7 +1492,7 @@ function exportResultsExcel() {
   XLSX.writeFile(wb, 'BaoCao_Capacity_Output_' + document.getElementById('planDate').value + '.xlsx');
 }
 // ==================== [HẾT CỤM JS 13] ====================
-// =====================================================================
+// // =====================================================================
 // [CỤM JS 14] KẾ HOẠCH TUẦN 7 NGÀY (T2-CN) & BẢNG DỰ BÁO OP TOÀN XƯỞNG
 // =====================================================================
 function getWeekDays(anchorDateStr) {
@@ -1447,7 +1528,7 @@ function jumpToDayDetail(dateIso, areaName) {
   jumpToDetail(areaName ? 'input-target' : 'transfer', areaName);
 }
 
-function renderWeeklyView() {
+function renderWeeklySummaryOnly() {
   const anchorEl = document.getElementById('weekAnchorDate');
   if (!anchorEl) return;
   const days = getWeekDays(anchorEl.value || todayStr);
@@ -1480,7 +1561,7 @@ function renderWeeklyView() {
       if (dayNeed === 0) return '<td class="num ' + (d.isSun ? 'sun-col' : '') + '" style="color:var(--text-sub);">-</td>';
       const pillCls = gap < -0.3 ? 'pill-red' : (gap > 0.3 ? 'pill-green' : 'pill-teal');
       return '<td class="num ' + (d.isSun ? 'sun-col' : '') + '" onclick="jumpToDayDetail(\'' + d.iso + '\', \'' + safeArea + '\')">' +
-        '<span class="wk-cell-badge ' + pillCls + '">' + dayNeed.toFixed(1) + ' OP (' + (gap >= 0 ? '+' : '') + gap.toFixed(1) + ')</span></td>';
+        '<span class="wk-cell-badge ' + pillCls + '">' + fmtOp(dayNeed, 1) + ' OP (' + (gap >= 0 ? '+' : '') + fmtOp(gap, 1) + ')</span></td>';
     }).join('');
     return '<tr><td><b>' + area + '</b></td>' + cells + '</tr>';
   }).join('');
@@ -1489,15 +1570,44 @@ function renderWeeklyView() {
     days.map((d, idx) => {
       const g = colHave[idx] - colNeed[idx];
       return '<td class="num ' + (d.isSun ? 'sun-col' : '') + '" style="cursor:pointer;" onclick="jumpToDayDetail(\'' + d.iso + '\', \'\')">' +
-        '<div>' + colNeed[idx].toFixed(1) + ' OP</div><small class="' + (g < -0.3 ? 'gap-neg' : 'gap-pos') + '">Gap: ' + (g >= 0 ? '+' : '') + g.toFixed(1) + '</small></td>';
+        '<div>' + fmtOp(colNeed[idx], 1) + ' OP</div><small class="' + (g < -0.3 ? 'gap-neg' : 'gap-pos') + '">Gap: ' + (g >= 0 ? '+' : '') + fmtOp(g, 1) + '</small></td>';
     }).join('') + '</tr>';
+}
 
+function renderWeeklyView() {
+  renderWeeklySummaryOnly();
   renderWeeklyInputTable();
 }
 // ==================== [HẾT CỤM JS 14] ====================
 // =====================================================================
-// [CỤM JS 15] NHẬP TARGET 7 NGÀY, ĐỒNG BỘ GOOGLE SHEET & KHỞI CHẠY 30S
+// [CỤM JS 15] NHẬP TARGET 7 NGÀY MƯỢT, ĐỒNG BỘ CLOUD KHÔNG NHẢY MÀN HÌNH
 // =====================================================================
+function recalculateWeeklyInputFooter() {
+  const days = getWeekDays(document.getElementById('weekAnchorDate').value || todayStr);
+  let dayTotals = new Array(7).fill(0);
+
+  document.querySelectorAll('#weeklyInputBody tr').forEach(tr => {
+    const inputs = tr.querySelectorAll('.wk-input');
+    if (inputs.length === 7) {
+      let rowSum = 0;
+      inputs.forEach((inp, idx) => {
+        const v = parseFloat(inp.value) || 0;
+        rowSum += v;
+        dayTotals[idx] += v;
+      });
+      const sumCell = tr.querySelector('.wk-row-sum');
+      if (sumCell) sumCell.innerText = rowSum.toLocaleString();
+    }
+  });
+
+  const footEl = document.getElementById('weeklyInputFoot');
+  if (footEl) {
+    footEl.innerHTML = '<tr><td colspan="4">TỔNG TARGET TUẦN (' + currentWeeklyArea + ')</td>' +
+      dayTotals.map((t, idx) => '<td class="num ' + (days[idx].isSun ? 'sun-col' : '') + '">' + t.toLocaleString() + '</td>').join('') +
+      '<td class="num" style="color:var(--accent-teal);">' + dayTotals.reduce((a, b) => a + b, 0).toLocaleString() + '</td></tr>';
+  }
+}
+
 function updateWeeklyTargetCell(fg, dateIso, val) {
   const qty = parseFloat(val) || 0;
   const key = dateIso + '_' + currentWeeklyArea + '_' + fg;
@@ -1505,7 +1615,10 @@ function updateWeeklyTargetCell(fg, dateIso, val) {
   shiftData[key].t1 = Math.ceil(qty / 2);
   shiftData[key].t2 = Math.floor(qty / 2);
   localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData));
-  renderWeeklyView();
+
+  // Chỉ cập nhật số tổng và bảng dự báo OP phía trên, KHÔNG vẽ lại bảng nhập để giữ nguyên con trỏ
+  recalculateWeeklyInputFooter();
+  renderWeeklySummaryOnly();
   scheduleCloudSave();
 }
 
@@ -1529,7 +1642,6 @@ function renderWeeklyInputTable() {
     days.map(d => '<th class="num ' + (d.isSun ? 'sun-col' : '') + '">' + d.label + ' (' + d.shortDate + ')</th>').join('') + '<th class="num">Tổng Tuần</th></tr>';
 
   const filtered = rows.filter(r => (selProjs.includes('ALL') || selProjs.includes(String(r['Project']).trim())) && (!wkFgFilter || String(r['Finish goods']).toLowerCase().includes(wkFgFilter)));
-  let dayTotals = new Array(7).fill(0);
 
   if (filtered.length === 0) {
     document.getElementById('weeklyInputBody').innerHTML = '<tr><td colspan="12" style="text-align:center; padding:20px;">Không tìm thấy mã hàng phù hợp tại <b>' + currentWeeklyArea + '</b>.</td></tr>';
@@ -1540,19 +1652,17 @@ function renderWeeklyInputTable() {
   document.getElementById('weeklyInputBody').innerHTML = filtered.map((r, i) => {
     const fg = String(r['Finish goods']), ct = parseFloat(r['Cycletime']) || 0, safeFg = fg.replace(/'/g, "\\'");
     let rowSum = 0;
-    const dayInputs = days.map((d, idx) => {
+    const dayInputs = days.map((d) => {
       const saved = shiftData[d.iso + '_' + currentWeeklyArea + '_' + fg] || { t1: 0, t2: 0 };
       const tot = (parseFloat(saved.t1) || 0) + (parseFloat(saved.t2) || 0);
-      rowSum += tot; dayTotals[idx] += tot;
-      return '<td class="num ' + (d.isSun ? 'sun-col' : '') + '"><input type="number" class="wk-input" value="' + (tot || '') + '" placeholder="0" onchange="updateWeeklyTargetCell(\'' + safeFg + '\', \'' + d.iso + '\', this.value)"></td>';
+      rowSum += tot;
+      return '<td class="num ' + (d.isSun ? 'sun-col' : '') + '"><input type="number" class="wk-input" value="' + (tot || '') + '" placeholder="0" oninput="updateWeeklyTargetCell(\'' + safeFg + '\', \'' + d.iso + '\', this.value)"></td>';
     }).join('');
     return '<tr><td>' + (i + 1) + '</td><td><b>' + r['Project'] + '</b></td><td>' + fg + '</td><td class="num">' + ct + '</td>' + dayInputs +
-      '<td class="num" style="font-weight:800; color:var(--accent-teal);">' + rowSum.toLocaleString() + '</td></tr>';
+      '<td class="num wk-row-sum" style="font-weight:800; color:var(--accent-teal);">' + rowSum.toLocaleString() + '</td></tr>';
   }).join('');
 
-  document.getElementById('weeklyInputFoot').innerHTML = '<tr><td colspan="4">TỔNG TARGET TUẦN (' + currentWeeklyArea + ')</td>' +
-    dayTotals.map((t, idx) => '<td class="num ' + (days[idx].isSun ? 'sun-col' : '') + '">' + t.toLocaleString() + '</td>').join('') +
-    '<td class="num" style="color:var(--accent-teal);">' + dayTotals.reduce((a, b) => a + b, 0).toLocaleString() + '</td></tr>';
+  recalculateWeeklyInputFooter();
 }
 
 let cloudSaveTimer = null;
@@ -1563,9 +1673,12 @@ async function syncAllDataToCloud() {
   if (!gasUrl) { setStatus('Đã lưu trên trình duyệt (Chưa dán link Google Sheet)'); return; }
   setStatus('Đang đồng bộ báo cáo & dữ liệu lên Google Sheet...');
   try {
+    const cleanDb = {};
+    getAreas().forEach(a => { if (db[a]) cleanDb[a] = db[a]; });
+
     const res = await fetch(gasUrl, {
       method: 'POST',
-      body: JSON.stringify({ workbook: db, shiftData: shiftData, shiftOpHave: shiftOpHave, baseOpStaff: baseOpStaff })
+      body: JSON.stringify({ workbook: cleanDb, shiftData: shiftData, shiftOpHave: shiftOpHave, baseOpStaff: baseOpStaff })
     });
     const result = await res.json();
     setStatus(result.message || 'Đã đồng bộ toàn bộ lên Google Sheet');
@@ -1574,20 +1687,37 @@ async function syncAllDataToCloud() {
 
 const syncDbToGoogleSheet = syncAllDataToCloud;
 
-async function fetchFromGoogleSheet() {
+async function fetchFromGoogleSheet(isManual) {
   countdown = 30;
   const gasUrl = localStorage.getItem('gas_web_app_url');
   if (!gasUrl) return;
+
+  // Nếu người dùng đang gõ số trong ô input/textarea và không phải bấm nút thủ công -> bỏ qua để tránh nhảy con trỏ
+  const activeTag = document.activeElement ? document.activeElement.tagName : '';
+  if (!isManual && (activeTag === 'INPUT' || activeTag === 'TEXTAREA')) return;
+
   try {
     const res = await fetch(gasUrl);
     const json = await res.json();
     if (json.status === 'success' && json.data) {
-      if (json.data.workbook && Object.keys(json.data.workbook).length > 0) { db = json.data.workbook; localStorage.setItem('factory_ct_db', JSON.stringify(db)); }
-      else if (!json.data.workbook && Object.keys(json.data).length > 0) { db = json.data; localStorage.setItem('factory_ct_db', JSON.stringify(db)); }
+      if (json.data.workbook && Object.keys(json.data.workbook).length > 0) db = json.data.workbook;
+      else if (!json.data.workbook && Object.keys(json.data).length > 0) db = json.data;
+
+      delete db['BaoCao_LichSu'];
+      delete db['_CloudState'];
+      delete db['Summary'];
+      delete db['NhanSu_DinhMuc'];
+      if (typeof deduplicateWorkbookData === 'function') db = deduplicateWorkbookData(db);
+      localStorage.setItem('factory_ct_db', JSON.stringify(db));
+
       if (json.data.shiftData) { shiftData = json.data.shiftData; localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData)); }
       if (json.data.shiftOpHave) { shiftOpHave = json.data.shiftOpHave; localStorage.setItem('factory_shift_op_have', JSON.stringify(shiftOpHave)); }
       if (json.data.baseOpStaff) { baseOpStaff = json.data.baseOpStaff; localStorage.setItem('factory_base_op_staff', JSON.stringify(baseOpStaff)); }
+
+      // Giữ nguyên vị trí cuộn trang khi cập nhật dữ liệu
+      const scrollY = window.scrollY;
       initAllViews();
+      window.scrollTo(0, scrollY);
       setStatus('Đã đồng bộ đầy đủ dữ liệu từ Google Sheet');
     }
   } catch (err) { setStatus('Không thể kết nối Google Sheet'); }
@@ -1603,13 +1733,19 @@ function initAllViews() {
   renderResults();
 }
 
-fetchFromGoogleSheet();
+fetchFromGoogleSheet(true);
 initAllViews();
 
 setInterval(() => {
   countdown--;
-  if (countdown <= 0) fetchFromGoogleSheet();
+  if (countdown <= 0) fetchFromGoogleSheet(false);
   const timerEl = document.getElementById('syncTimer');
   if (timerEl) timerEl.innerText = countdown;
 }, 1000);
 // ==================== [HẾT CỤM JS 15] ====================
+
+document.addEventListener('wheel', function() {
+  if (document.activeElement && document.activeElement.type === 'number') {
+    document.activeElement.blur();
+  }
+}, { passive: true });
