@@ -468,7 +468,7 @@ body {
 }
 /* ==================== [HẾT KHUNG CSS 4/8] ==================== */
 /* =====================================================================
-   [KHUNG CSS 5/8] BIỂU ĐỒ BOTTLENECK (3 VÙNG RAG) & BIỂU ĐỒ PARETO LỖI
+   [KHUNG CSS 5/8] BIỂU ĐỒ BOTTLENECK, BIỂU ĐỒ OUTPUT VS TARGET & PARETO
    ===================================================================== */
 .pro-charts-grid {
   display: grid;
@@ -501,6 +501,7 @@ body {
   border-radius: 50%;
 }
 
+.rag-dot[style*="--dot-c"]::before { background: var(--dot-c); }
 .rag-waste::before { background: #f59e0b; }
 .rag-opt::before { background: #10b981; }
 .rag-over::before { background: #f43f5e; }
@@ -538,10 +539,14 @@ body {
   transition: height 0.3s ease;
 }
 
-.have-bar { background: #94a3b8; }
+.have-bar, .target-bar { background: #94a3b8; }
 .need-waste { background: #f59e0b; }
 .need-opt { background: #10b981; }
 .need-over { background: #f43f5e; }
+
+.out-good { background: linear-gradient(180deg, #10b981, #059669); }
+.out-warn { background: linear-gradient(180deg, #f59e0b, #d97706); }
+.out-low { background: linear-gradient(180deg, #f43f5e, #e11d48); }
 
 .col-bar-val {
   position: absolute;
@@ -599,6 +604,7 @@ body {
   background: linear-gradient(90deg, #f97316, #f43f5e);
 }
 /* ==================== [HẾT KHUNG CSS 5/8] ==================== */
+
 /* =====================================================================
    [KHUNG CSS 6/8] GIAO DIỆN ĐIỀU PHỐI NHÂN LỰC CHIA ĐÔI CA 1 & CA 2
    ===================================================================== */
@@ -803,6 +809,26 @@ body {
 .gap-neg { color: #f43f5e; font-weight: 800; }
 .gap-pos { color: #10b981; font-weight: 800; }
 
+.btn-smart-suggest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #f97316;
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #ffffff !important;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.35);
+  transition: transform 0.15s ease;
+}
+
+.btn-smart-suggest:hover {
+  transform: scale(1.03);
+}
+
 .table-wrapper {
   width: 100%;
   overflow-x: auto;
@@ -838,7 +864,6 @@ tfoot td {
 .num { text-align: right; }
 .sun-col { background: rgba(244, 63, 94, 0.06); }
 
-/* Cố định độ rộng ô nhập liệu & các cột động để chống rung/nhảy khi gõ */
 .tbl-input {
   width: 78px !important;
   min-width: 78px !important;
@@ -978,7 +1003,6 @@ tfoot td {
 .transfer-card.warn { border-left-color: #f43f5e; }
 .transfer-card.ok { border-left-color: #10b981; }
 
-/* Cửa sổ Popup Modal */
 .modal-backdrop {
   display: none;
   position: fixed;
@@ -1035,6 +1059,7 @@ tfoot td {
   font-size: 13px;
 }
 /* ==================== [HẾT KHUNG CSS 7/8] ==================== */
+
 /* =====================================================================
    [KHUNG CSS 8/8] DARK MODE CHIỀU SÂU 3D & VÒNG TRÒN NEON SẮC NÉT
    ===================================================================== */
