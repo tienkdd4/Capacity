@@ -1,0 +1,1203 @@
+/* =====================================================================
+   [KHUNG CSS 1/8] BIẾN MÀU ONE UI LIGHT MODE & KHUNG LAYOUT TỔNG THỂ
+   ===================================================================== */
+:root {
+  --bg-page: #dce3ec;          /* Nền trang xám xanh đậm nhẹ để đẩy khung trắng nổi bật */
+  --panel-solid: #ffffff;
+  --subcard-bg: #eef2f7;       /* Nền các thẻ KPI con tối nhẹ hơn khung chứa */
+  --input-bg: #e9eef4;
+  --glass-border: #cbd5e1;
+  --text-main: #0f172a;
+  --text-sub: #475569;
+  --accent-teal: #0381fe;
+  --accent-purple: #7c3aed;
+  --accent-emerald: #10b981;
+  --ring-track: #d5dde7;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg-page);
+  color: var(--text-main);
+  line-height: 1.5;
+  padding: 16px;
+  min-height: 100vh;
+  transition: background 0.3s ease, color 0.3s ease;
+}
+
+.app-container {
+  max-width: 1480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.glass-panel {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  transition: all 0.25s ease;
+}
+
+.neon-card {
+  margin-bottom: 16px;
+}
+
+.menu-section {
+  display: none;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.menu-section.active {
+  display: flex;
+}
+/* ==================== [HẾT KHUNG CSS 1/8] ==================== */
+/* =====================================================================
+   [KHUNG CSS 2/8] THANH HEADER, MENU VIÊN THUỐC & THANH BỘ LỌC
+   ===================================================================== */
+.header-panel {
+  text-align: center;
+  position: relative;
+}
+
+.header-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.cloud-pill {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent-emerald);
+}
+
+.theme-toggle-btn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--accent-teal);
+}
+
+.main-title {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  color: var(--text-main);
+}
+
+.sub-title {
+  font-size: 13px;
+  color: var(--text-sub);
+  margin: 4px 0 16px;
+}
+
+.pill-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.pill-btn {
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+}
+
+.pill-btn:hover {
+  border-color: var(--accent-teal);
+  transform: translateY(-1px);
+}
+
+.pill-btn.active {
+  background: #0381fe;
+  color: #ffffff;
+  border-color: #0381fe;
+  box-shadow: 0 4px 12px rgba(3, 129, 254, 0.25);
+}
+
+.nav-badge {
+  background: #f43f5e;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.filter-panel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+}
+
+.filter-label {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.filter-hint {
+  font-size: 12.5px;
+  color: var(--text-sub);
+  margin-left: 6px;
+}
+
+.filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pill-input,
+.pill-select {
+  padding: 8px 13px;
+  border-radius: 14px;
+  border: 1px solid #cbd5e1;
+  background: #eef2f7;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+  transition: 0.15s;
+}
+
+.pill-input:focus,
+.pill-select:focus {
+  background: #ffffff;
+  border-color: #0381fe;
+  box-shadow: 0 0 0 3px rgba(3, 129, 254, 0.15);
+}
+
+.pill-reset-btn {
+  padding: 8px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pill-reset-btn:hover {
+  color: var(--text-main);
+  border-color: var(--text-sub);
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.section-heading {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--text-main);
+  letter-spacing: 0.2px;
+}
+/* ==================== [HẾT KHUNG CSS 2/8] ==================== */
+/* =====================================================================
+   [KHUNG CSS 3/8] THẺ KPI CHÍNH, VÒNG TRÒN TIẾN ĐỘ SVG & NHÃN TRẠNG THÁI
+   ===================================================================== */
+.kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.kpi-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+@media (max-width: 1150px) {
+  .kpi-grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .kpi-grid-3 { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid-4 { grid-template-columns: 1fr; }
+}
+
+.kpi-subcard {
+  background: #eef2f7;
+  border: 1px solid #d5dfe9;
+  border-radius: 20px;
+  padding: 16px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 6px rgba(15, 23, 42, 0.03);
+  transition: all 0.25s ease;
+}
+
+.kpi-subcard.clickable-kpi {
+  cursor: pointer;
+}
+
+.kpi-subcard:hover {
+  background: #ffffff;
+  border-color: #0381fe;
+  box-shadow: 0 8px 20px rgba(3, 129, 254, 0.14);
+  transform: translateY(-2px);
+}
+
+.kpi-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kpi-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--text-sub);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kpi-link-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-teal);
+  text-transform: none;
+}
+
+.kpi-sub {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.kpi-val {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.15;
+  margin: 2px 0 4px;
+}
+
+.val-purple { color: #a855f7; }
+.val-blue { color: #0381fe; }
+.val-green { color: #10b981; }
+.val-orange { color: #f97316; }
+.val-red { color: #f43f5e; }
+
+.ring-box {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ring-label {
+  position: absolute;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.loss-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.pill-green { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+.pill-red { background: rgba(244, 63, 94, 0.15); color: #f43f5e; }
+.pill-orange { background: rgba(249, 115, 22, 0.15); color: #f97316; }
+.pill-purple { background: rgba(168, 85, 247, 0.15); color: #a855f7; }
+.pill-teal { background: rgba(3, 129, 254, 0.14); color: var(--accent-teal); }
+/* ==================== [HẾT KHUNG CSS 3/8] ==================== */
+/* =====================================================================
+   [KHUNG CSS 4/8] BANNER CẢNH BÁO BẤT THƯỜNG & THANH TIẾN ĐỘ KHU VỰC
+   ===================================================================== */
+.alert-panel {
+  border-left: 5px solid #f43f5e !important;
+}
+
+.alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.alert-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(244, 63, 94, 0.08);
+  font-size: 13px;
+}
+
+.alert-link-btn {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: none;
+  background: #f43f5e;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.visual-bars-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+@media (max-width: 1150px) {
+  .visual-bars-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .visual-bars-grid { grid-template-columns: 1fr; }
+}
+
+.vbar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13.5px;
+}
+
+.dual-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.bar-lbl {
+  width: 48px;
+  color: var(--text-sub);
+  font-weight: 600;
+}
+
+.bar-bg {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--ring-track);
+  overflow: hidden;
+}
+
+.vbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.bar-val-txt {
+  width: 34px;
+  text-align: right;
+  font-weight: 800;
+}
+
+.vbar-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-sub);
+  border-top: 1px dashed var(--glass-border);
+  padding-top: 6px;
+}
+/* ==================== [HẾT KHUNG CSS 4/8] ==================== */
+/* =====================================================================
+   [KHUNG CSS 5/8] BIỂU ĐỒ BOTTLENECK (3 VÙNG RAG) & BIỂU ĐỒ PARETO LỖI
+   ===================================================================== */
+.pro-charts-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 1024px) {
+  .pro-charts-grid { grid-template-columns: 1fr; }
+}
+
+.rag-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.rag-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rag-dot::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.rag-waste::before { background: #f59e0b; }
+.rag-opt::before { background: #10b981; }
+.rag-over::before { background: #f43f5e; }
+
+.col-chart-box {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 10px;
+  height: 205px;
+  padding: 22px 8px 6px;
+  overflow-x: auto;
+}
+
+.col-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 72px;
+  cursor: pointer;
+}
+
+.col-bars-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 140px;
+}
+
+.col-bar {
+  width: 22px;
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  position: relative;
+  transition: height 0.3s ease;
+}
+
+.have-bar { background: #94a3b8; }
+.need-waste { background: #f59e0b; }
+.need-opt { background: #10b981; }
+.need-over { background: #f43f5e; }
+
+.col-bar-val {
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.col-lbl {
+  font-size: 11.5px;
+  font-weight: 800;
+  margin-top: 6px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.col-util-tag {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.pareto-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.pareto-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pareto-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pareto-track {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--ring-track);
+  overflow: hidden;
+}
+
+.pareto-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f97316, #f43f5e);
+}
+/* ==================== [HẾT KHUNG CSS 5/8] ==================== */
+/* =====================================================================
+   [KHUNG CSS 6/8] GIAO DIỆN ĐIỀU PHỐI NHÂN LỰC CHIA ĐÔI CA 1 & CA 2
+   ===================================================================== */
+.shift-split-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 960px) {
+  .shift-split-grid { grid-template-columns: 1fr; }
+}
+
+.shift-col-box {
+  background: var(--subcard-bg);
+  border: 1.5px solid var(--glass-border);
+  border-radius: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shift-col-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--glass-border);
+}
+
+.badge-shift-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.badge-s1 { background: rgba(245, 158, 11, 0.16); color: #f59e0b; }
+.badge-s2 { background: rgba(139, 92, 246, 0.16); color: #8b5cf6; }
+
+.move-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--panel-solid);
+  border-left: 4px solid #0381fe;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.04);
+}
+
+.move-action-card.ot-warn {
+  border-left-color: #f43f5e;
+  background: rgba(244, 63, 94, 0.06);
+}
+
+.move-flow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.line-node {
+  font-weight: 800;
+  font-size: 13.5px;
+}
+
+.move-arrow-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #0284c7, #10b981);
+  color: #ffffff;
+}
+
+.ot-warn-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #f43f5e;
+  color: #ffffff;
+}
+
+.move-sub-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.surplus-pool-box {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px dashed rgba(16, 185, 129, 0.4);
+}
+
+.surplus-pool-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--accent-emerald);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+.surplus-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.surplus-chip {
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--panel-solid);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--text-main);
+  cursor: pointer;
+}
+/* ==================== [HẾT KHUNG CSS 6/8] ==================== */
+/* =====================================================================
+   [KHUNG CSS 7/8] BẢNG DỮ LIỆU, TABS, POPUP & CHỐNG NHẢY Ô NHẬP LIỆU
+   ===================================================================== */
+.area-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.tab {
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: #eef2f7;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: 0.15s;
+}
+
+.tab.active {
+  background: #e0f0ff;
+  color: #0381fe;
+  font-weight: 800;
+  border-color: rgba(3, 129, 254, 0.3);
+}
+
+.params-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1150px) {
+  .params-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .params-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+.param-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.param-item label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.param-item .pill-input {
+  width: 100%;
+}
+
+.summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(3, 129, 254, 0.08);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.gap-neg { color: #f43f5e; font-weight: 800; }
+.gap-pos { color: #10b981; font-weight: 800; }
+
+.table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th, td {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--glass-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  background: rgba(148, 163, 184, 0.12);
+  font-weight: 800;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+tfoot td {
+  background: rgba(3, 129, 254, 0.08);
+  font-weight: 800;
+}
+
+.num { text-align: right; }
+.sun-col { background: rgba(244, 63, 94, 0.06); }
+
+/* Cố định độ rộng ô nhập liệu & các cột động để chống rung/nhảy khi gõ */
+.tbl-input {
+  width: 78px !important;
+  min-width: 78px !important;
+  max-width: 78px !important;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  background: #eef2f7;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  outline: none;
+}
+
+.tbl-input:focus {
+  background: #ffffff;
+  border-color: #0381fe;
+}
+
+.wk-input {
+  width: 70px !important;
+  min-width: 70px !important;
+  max-width: 70px !important;
+  padding: 5px 6px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #eef2f7;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pph-cell { min-width: 86px !important; width: 86px !important; }
+.op-s1, .op-s2 { min-width: 68px !important; width: 68px !important; }
+.row-rate { min-width: 74px !important; width: 74px !important; }
+.row-note-cell { min-width: 145px !important; width: 145px !important; }
+
+.pph-badge {
+  display: inline-block;
+  min-width: 72px;
+  text-align: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(124, 58, 237, 0.12);
+  color: var(--accent-purple);
+}
+
+.btn-note-warn,
+.btn-note-saved {
+  display: inline-block;
+  width: 132px;
+  text-align: center;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-note-warn { background: rgba(244, 63, 94, 0.14); color: #f43f5e; }
+.btn-note-saved { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+
+.btn-trace-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-teal);
+  background: transparent;
+  color: var(--accent-teal);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-trace-pill:hover {
+  background: var(--accent-teal);
+  color: #ffffff;
+}
+
+.btn-sm {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-edit { background: rgba(3, 129, 254, 0.14); color: #0381fe; }
+.btn-del { background: rgba(244, 63, 94, 0.14); color: #f43f5e; }
+
+.lock-badge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lock-badge.locked { background: rgba(244, 63, 94, 0.12); color: #f43f5e; }
+.lock-badge.unlocked { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+
+.add-form-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(3, 129, 254, 0.06);
+  margin-top: 10px;
+}
+
+.wk-cell-badge {
+  display: inline-block;
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pro-alert-table th { background: rgba(148, 163, 184, 0.14); }
+
+.transfer-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--subcard-bg);
+  border-left: 4px solid var(--accent-teal);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.transfer-card.warn { border-left-color: #f43f5e; }
+.transfer-card.ok { border-left-color: #10b981; }
+
+/* Cửa sổ Popup Modal */
+.modal-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+  z-index: 99999;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-backdrop.open {
+  display: flex;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 620px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--panel-solid);
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.modal-box.wide-modal {
+  max-width: 980px;
+}
+
+.reason-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.reason-form-group label {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.reason-textarea {
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-border);
+  background: var(--input-bg);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 13px;
+}
+/* ==================== [HẾT KHUNG CSS 7/8] ==================== */
+/* =====================================================================
+   [KHUNG CSS 8/8] DARK MODE CHIỀU SÂU 3D & VÒNG TRÒN NEON SẮC NÉT
+   ===================================================================== */
+body.dark-mode {
+  --bg-page: #06090e;
+  --panel-solid: #0f141c;
+  --subcard-bg: #141a23;
+  --input-bg: #0c1017;
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --text-main: #f8fafc;
+  --text-sub: #94a3b8;
+  --accent-teal: #2dd4bf;
+  --accent-purple: #a855f7;
+  --accent-emerald: #34d399;
+  --ring-track: rgba(255, 255, 255, 0.08);
+  background: radial-gradient(circle at 50% 0%, #111827 0%, #06090e 65%) !important;
+}
+
+body.dark-mode .glass-panel {
+  background: linear-gradient(180deg, rgba(22, 29, 40, 0.92) 0%, rgba(12, 16, 23, 0.96) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 24px !important;
+  box-shadow:
+    0 20px 40px -10px rgba(0, 0, 0, 0.85),
+    0 4px 12px rgba(0, 0, 0, 0.5),
+    inset 0 1px 1px rgba(255, 255, 255, 0.12),
+    inset 0 -10px 25px rgba(0, 0, 0, 0.45) !important;
+  backdrop-filter: blur(16px);
+}
+
+body.dark-mode .kpi-subcard {
+  background: linear-gradient(160deg, #18202c 0%, #0e131b 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.15) !important;
+  border-radius: 20px !important;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.65),
+    inset 0 1px 1px rgba(255, 255, 255, 0.1),
+    inset 0 -8px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Thẻ KPI 1: Trắng bạc Neon */
+body.dark-mode #dashKpis .kpi-subcard:nth-child(1) {
+  background: radial-gradient(circle at 82% 50%, rgba(226, 232, 240, 0.07) 0%, rgba(20, 26, 35, 0.97) 65%) !important;
+  border: 1px solid rgba(226, 232, 240, 0.22) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.32) !important;
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, 0.75),
+    0 0 22px rgba(148, 163, 184, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.22),
+    inset 0 0 24px rgba(148, 163, 184, 0.08) !important;
+}
+
+/* Thẻ KPI 2: Cam hổ phách Neon */
+body.dark-mode #dashKpis .kpi-subcard:nth-child(2) {
+  background: radial-gradient(circle at 82% 50%, rgba(249, 115, 22, 0.11) 0%, rgba(22, 18, 17, 0.97) 65%) !important;
+  border: 1.5px solid rgba(251, 146, 60, 0.7) !important;
+  border-top: 1.5px solid rgba(253, 186, 116, 0.85) !important;
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.8),
+    0 0 28px rgba(249, 115, 22, 0.32),
+    inset 0 1px 2px rgba(253, 186, 116, 0.45),
+    inset 0 0 28px rgba(249, 115, 22, 0.16) !important;
+}
+
+/* Thẻ KPI 3: Tím điện Neon */
+body.dark-mode #dashKpis .kpi-subcard:nth-child(3) {
+  background: radial-gradient(circle at 82% 50%, rgba(168, 85, 247, 0.12) 0%, rgba(19, 16, 30, 0.97) 65%) !important;
+  border: 1.5px solid rgba(192, 132, 252, 0.65) !important;
+  border-top: 1.5px solid rgba(216, 180, 254, 0.8) !important;
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.8),
+    0 0 28px rgba(168, 85, 247, 0.32),
+    inset 0 1px 2px rgba(216, 180, 254, 0.4),
+    inset 0 0 28px rgba(168, 85, 247, 0.16) !important;
+}
+
+/* Thẻ KPI 4: Xanh ngọc lục bảo Neon */
+body.dark-mode #dashKpis .kpi-subcard:nth-child(4) {
+  background: radial-gradient(circle at 82% 50%, rgba(20, 184, 166, 0.11) 0%, rgba(13, 24, 25, 0.97) 65%) !important;
+  border: 1.5px solid rgba(45, 212, 191, 0.65) !important;
+  border-top: 1.5px solid rgba(153, 246, 228, 0.8) !important;
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.8),
+    0 0 28px rgba(20, 184, 166, 0.32),
+    inset 0 1px 2px rgba(153, 246, 228, 0.4),
+    inset 0 0 28px rgba(20, 184, 166, 0.16) !important;
+}
+
+body.dark-mode .kpi-subcard:hover {
+  transform: translateY(-4px) scale(1.01);
+}
+
+/* Vòng tròn biểu đồ sắc nét, không loang nền vuông */
+body.dark-mode .ring-box {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 50%;
+}
+
+body.dark-mode .ring-box svg circle:nth-child(1) {
+  fill: rgba(6, 9, 14, 0.72) !important;
+  stroke: rgba(255, 255, 255, 0.1) !important;
+}
+
+body.dark-mode .ring-box svg circle:nth-child(2) {
+  filter: drop-shadow(0 0 4px currentColor) !important;
+}
+
+body.dark-mode .pill-btn.active {
+  background: linear-gradient(135deg, #0d9488, #0284c7) !important;
+  border-color: #2dd4bf !important;
+  box-shadow: 0 0 16px rgba(45, 212, 191, 0.45) !important;
+}
+
+body.dark-mode .pill-input,
+body.dark-mode .pill-select,
+body.dark-mode .tbl-input,
+body.dark-mode .wk-input {
+  background: #0a0e14 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75) !important;
+}
+
+body.dark-mode .pill-input:focus,
+body.dark-mode .tbl-input:focus {
+  border-color: #2dd4bf !important;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 0 14px rgba(45, 212, 191, 0.4) !important;
+}
+
+body.dark-mode .tab {
+  background: #141a21 !important;
+  color: #94a3b8 !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+body.dark-mode .tab.active {
+  background: rgba(45, 212, 191, 0.15) !important;
+  color: #2dd4bf !important;
+  border-color: #2dd4bf !important;
+  box-shadow: 0 0 14px rgba(45, 212, 191, 0.3) !important;
+}
+
+body.dark-mode .table-wrapper {
+  background: #0b0f15 !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.75) !important;
+}
+
+body.dark-mode .shift-col-box {
+  background: linear-gradient(180deg, #151c26 0%, #0d1219 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.1) !important;
+}
+
+body.dark-mode .move-action-card {
+  background: #0b0f16 !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-left: 4px solid #2dd4bf !important;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+/* ==================== [HẾT KHUNG CSS 8/8] ==================== */

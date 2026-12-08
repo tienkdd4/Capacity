@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Capacity</title>
+    <link rel="stylesheet" href="./style.css">
+
+  </head>
+    
+  <body>
+  <!-- =====================================================================
+     [CỤM HTML 1/7] KHAI BÁO TRANG, THƯ VIỆN EXCEL & HEADER MENU CHÍNH
+     ===================================================================== -->
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ Thống Quản Lý Capacity & Điều Phối Nhân Lực (OP)</title>
+  <script src="https://jsdelivr.net"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-container">
+
+    <header class="glass-panel header-panel">
+      <div class="header-top-bar">
+        <span class="cloud-pill" id="status">Sẵn sàng đồng bộ</span>
+        <button class="theme-toggle-btn" id="themeToggleBtn" onclick="toggleTheme()">🌙 Dark Mode</button>
+      </div>
+
+      <h1 class="main-title">HỆ THỐNG QUẢN LÝ CAPACITY & ĐIỀU PHỐI NHÂN LỰC (OP)</h1>
+      <p class="sub-title">Phân tích năng lực sản xuất theo Cycletime (phút/100 pcs) — Cân đối tự động Ca 1 & Ca 2</p>
+
+      <nav class="pill-nav">
+        <button class="pill-btn active" id="nav-dashboard" onclick="switchMenu('dashboard', this)">📊 Dashboard Tổng Quan</button>
+        <button class="pill-btn" id="nav-weekly" onclick="switchMenu('weekly', this)">📅 Kế Hoạch Tuần (7 Ngày)</button>
+        <button class="pill-btn" id="nav-transfer" onclick="switchMenu('transfer', this)">
+          🔀 Điều Phối Nhân Lực <span class="nav-badge" id="transferNavBadge" style="display:none;">0</span>
+        </button>
+        <button class="pill-btn" id="nav-input-target" onclick="switchMenu('input-target', this)">✍️ Nhập Target & Output</button>
+        <button class="pill-btn" id="nav-results" onclick="switchMenu('results', this)">📋 Báo Cáo Kết Quả</button>
+        <button class="pill-btn" id="nav-load-ct" onclick="switchMenu('load-ct', this)">⚙️ Admin (CT & Nhân Sự)</button>
+        <button class="pill-btn sync-pill" onclick="fetchFromGoogleSheet()">🔄 Đồng bộ (<span id="syncTimer">30</span>s)</button>
+      </nav>
+    </header>
+<!-- ==================== [HẾT CỤM HTML 1/7] ==================== -->
+<!-- =====================================================================
+     [CỤM HTML 2/7] MENU DASHBOARD TỔNG QUAN (KPI, BOTTLENECK & PARETO)
+     ===================================================================== -->
+    <section id="menu-dashboard" class="menu-section active">
+      <div class="glass-panel filter-panel">
+        <div>
+          <span class="filter-label">BỘ LỌC PHÂN TÍCH</span>
+          <span class="filter-hint" id="dashPeriodLabel">(Theo Ngày)</span>
+        </div>
+
+        <div class="filter-controls">
+          <select id="dashPeriodMode" class="pill-select" onchange="onPeriodModeChange()">
+            <option value="DAY">Theo Ngày</option>
+            <option value="WEEK">Theo Tuần</option>
+            <option value="MONTH">Theo Tháng</option>
+            <option value="YEAR">Theo Năm</option>
+          </select>
+
+          <input type="date" id="dashDate" class="pill-input" onchange="syncDateAndRender(this.value)" />
+          <input type="month" id="dashMonth" class="pill-input" style="display:none;" onchange="renderDashboard()" />
+          <select id="dashYear" class="pill-select" style="display:none;" onchange="renderDashboard()"></select>
+
+          <select id="dashShiftFilter" class="pill-select" onchange="renderDashboard()">
+            <option value="ALL">Cả 2 Ca (Ca 1 + Ca 2)</option>
+            <option value="S1">☀️ Chỉ Ca 1</option>
+            <option value="S2">🌙 Chỉ Ca 2</option>
+          </select>
+
+          <select id="dashAreaFilter" class="pill-select" onchange="renderDashboard()">
+            <option value="ALL">Tất cả khu vực</option>
+          </select>
+
+          <div class="multi-proj-wrap">
+            <button type="button" class="pill-select multi-proj-btn" onclick="toggleProjDropdown('dashProjDrop')">
+              📁 <span id="dashProjLabel">Tất cả</span> ▾
+            </button>
+            <div id="dashProjDrop" class="multi-proj-menu"></div>
+          </div>
+
+          <input type="text" id="dashFgFilter" class="pill-input" placeholder="Tìm mã hàng..." oninput="renderDashboard()" />
+          <button type="button" class="pill-reset-btn" onclick="resetDashFilter()">↺ Đặt lại</button>
+        </div>
+      </div>
+
+      <div id="dashAlertBanner" class="glass-panel alert-panel" style="display:none;"></div>
+
+      <div class="glass-panel kpi-wrapper">
+        <div id="dashKpis" class="kpi-grid-4"></div>
+      </div>
+
+      <div class="pro-charts-grid">
+        <div class="glass-panel neon-card">
+          <div class="panel-header">
+            <h2 class="section-heading">📊 CÂN BẰNG NĂNG LỰC & BOTTLENECK (OP CÓ VS OP CẦN)</h2>
+            <div class="rag-legend">
+              <span class="rag-dot rag-waste">&lt;85% Lãng phí</span>
+              <span class="rag-dot rag-opt">85-100% Tối ưu</span>
+              <span class="rag-dot rag-over">&gt;100% Quá tải</span>
+            </div>
+          </div>
+          <div id="capacityColumnChart" class="col-chart-box"></div>
+        </div>
+
+        <div class="glass-panel neon-card">
+          <div class="panel-header">
+            <h2 class="section-heading">📉 BIỂU ĐỒ PARETO NGUYÊN NHÂN HỤT SẢN LƯỢNG</h2>
+            <span class="loss-pill pill-red" id="paretoTotalLossBadge">Tổng hụt: 0 pcs</span>
+          </div>
+          <div id="paretoLossChart" class="pareto-box"></div>
+        </div>
+      </div>
+
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">🎯 ĐỐI CHIẾU KẾ HOẠCH — DỰ BÁO THEO OP — THỰC TẾ</h2>
+          <span class="loss-pill pill-teal" id="forecastStatusBadge">Chế độ Dự báo đầu ca</span>
+        </div>
+        <div id="forecastGapPanel" class="kpi-grid-3"></div>
+      </div>
+
+      <div class="glass-panel neon-card">
+        <h2 class="section-heading">🏭 CHI TIẾT TIẾN ĐỘ & TẢI NHÂN LỰC TỪNG KHU VỰC (BẤM ĐỂ XEM LỖI)</h2>
+        <div id="visualAreaBars" class="visual-bars-grid"></div>
+      </div>
+    </section>
+<!-- ==================== [HẾT CỤM HTML 2/7] ==================== -->
+<!-- =====================================================================
+     [CỤM HTML 3/7] MENU KẾ HOẠCH TUẦN (7 NGÀY T2 - CHỦ NHẬT)
+     ===================================================================== -->
+    <section id="menu-weekly" class="menu-section">
+      <div class="glass-panel filter-panel">
+        <div>
+          <span class="filter-label">📅 LỊCH SẢN XUẤT & DỰ BÁO OP TUẦN (T2 – CHỦ NHẬT)</span>
+        </div>
+        <div class="filter-controls">
+          <button type="button" class="pill-reset-btn" onclick="shiftWeek(-7)">◀ Tuần trước</button>
+          <input type="date" id="weekAnchorDate" class="pill-input" onchange="renderWeeklyView()" />
+          <button type="button" class="pill-reset-btn" onclick="shiftWeek(7)">Tuần sau ▶</button>
+        </div>
+      </div>
+
+      <div class="glass-panel neon-card">
+        <h2 class="section-heading">1. TỔNG HỢP NHU CẦU OP & GAP TOÀN XƯỞNG TRONG TUẦN (BẤM VÀO Ô ĐỂ SỬA)</h2>
+        <div class="table-wrapper">
+          <table>
+            <thead id="weeklySummaryHead"></thead>
+            <tbody id="weeklySummaryBody"></tbody>
+            <tfoot id="weeklySummaryFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">2. NHẬP TARGET NGÀY TRONG TUẦN (TỰ CHIA CA 1 & CA 2 THEO TỶ LỆ OP)</h2>
+          <div class="filter-controls">
+            <div class="multi-proj-wrap">
+              <button type="button" class="pill-select multi-proj-btn" onclick="toggleProjDropdown('weeklyProjDrop')">
+                📁 <span id="weeklyProjLabel">Tất cả</span> ▾
+              </button>
+              <div id="weeklyProjDrop" class="multi-proj-menu"></div>
+            </div>
+            <input type="text" id="weeklyFilterFg" class="pill-input" placeholder="Tìm mã hàng..." oninput="renderWeeklyInputTable()" />
+          </div>
+        </div>
+
+        <div id="weeklyAreaTabs" class="area-tabs"></div>
+
+        <div class="table-wrapper">
+          <table>
+            <thead id="weeklyInputHead"></thead>
+            <tbody id="weeklyInputBody"></tbody>
+            <tfoot id="weeklyInputFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+<!-- ==================== [HẾT CỤM HTML 3/7] ==================== -->
+<!-- =====================================================================
+     [CỤM HTML 4/7] MENU ĐIỀU PHỐI & LUÂN CHUYỂN NHÂN LỰC GIỮA CÁC CHUYỀN
+     ===================================================================== -->
+    <section id="menu-transfer" class="menu-section">
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">🔀 ĐỀ XUẤT LUÂN CHUYỂN & ĐIỀU PHỐI NHÂN LỰC GIỮA CÁC CHUYỀN</h2>
+          <div class="filter-controls">
+            <select id="transferShiftFilter" class="pill-select" onchange="renderTransferMenu()">
+              <option value="ALL">Tất cả các ca (Ca 1 & Ca 2)</option>
+              <option value="S1">☀️ Chỉ Ca 1</option>
+              <option value="S2">🌙 Chỉ Ca 2</option>
+            </select>
+            <span class="loss-pill pill-teal" id="transferSummaryBadge">Đang tính toán...</span>
+          </div>
+        </div>
+        <div id="transferSuggestions" style="display:grid; gap:12px;"></div>
+      </div>
+
+      <div class="glass-panel neon-card">
+        <h2 class="section-heading">📊 BẢNG CÂN ĐỐI TỔNG HỢP OP CÓ VS OP CẦN THEO KHU VỰC</h2>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Khu Vực / Line</th>
+                <th class="num">Target (pcs)</th>
+                <th class="num">Output (pcs)</th>
+                <th class="num">Đạt (%)</th>
+                <th class="num">OP Cần</th>
+                <th class="num">OP Có</th>
+                <th class="num">Chênh Lệch (Gap)</th>
+                <th style="text-align:center;">Trạng Thái</th>
+              </tr>
+            </thead>
+            <tbody id="dashTableBody"></tbody>
+            <tfoot id="dashTableFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+<!-- ==================== [HẾT CỤM HTML 4/7] ==================== -->
+<!-- =====================================================================
+     [CỤM HTML 5/7] MENU NHẬP TARGET NGÀY & OUTPUT THỰC TẾ (15 CỘT)
+     ===================================================================== -->
+    <section id="menu-input-target" class="menu-section">
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">✍️ NHẬP KẾ HOẠCH TARGET NGÀY & OUTPUT THỰC TẾ</h2>
+          <button type="button" class="pill-btn active" onclick="syncAllDataToCloud()">☁️ Lưu Sheet</button>
+        </div>
+
+        <div id="targetAreaTabs" class="area-tabs"></div>
+
+        <div class="params-grid">
+          <div class="param-item">
+            <label>Ngày chạy</label>
+            <input type="date" id="planDate" class="pill-input" onchange="syncDateAndRender(this.value)" />
+          </div>
+          <div class="param-item">
+            <label>Phút / ca</label>
+            <input type="number" id="workMinutes" class="pill-input" value="620" oninput="recalculateCurrentArea()" />
+          </div>
+          <div class="param-item">
+            <label>Hiệu suất (%)</label>
+            <input type="number" id="efficiency" class="pill-input" value="90" oninput="recalculateCurrentArea()" />
+          </div>
+          <div class="param-item">
+            <label>OP có Ca 1</label>
+            <input type="number" id="opHaveShift1" class="pill-input" value="10" oninput="saveShiftOp()" />
+          </div>
+          <div class="param-item">
+            <label>OP có Ca 2</label>
+            <input type="number" id="opHaveShift2" class="pill-input" value="10" oninput="saveShiftOp()" />
+          </div>
+          <div class="param-item">
+            <label>Project</label>
+            <div class="multi-proj-wrap" style="width:100%;">
+              <button type="button" class="pill-input multi-proj-btn" style="width:100%;" onclick="toggleProjDropdown('targetProjDrop')">
+                📁 <span id="targetProjLabel">Tất cả Project</span> ▾
+              </button>
+              <div id="targetProjDrop" class="multi-proj-menu"></div>
+            </div>
+          </div>
+          <div class="param-item">
+            <label>Mã hàng</label>
+            <input type="text" id="filterFgInput" class="pill-input" placeholder="Tìm mã hàng..." oninput="renderTargetTable()" />
+          </div>
+        </div>
+
+        <div id="areaShiftSummary" class="summary-strip"></div>
+
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:45px;">STT</th>
+                <th>Project</th>
+                <th>Finish goods</th>
+                <th class="num">CT (phút/100 pcs)</th>
+                <th class="num">Cap/OP</th>
+                <th class="num">PPH / Giờ</th>
+                <th class="num" style="color:var(--accent-teal);">Target Ngày</th>
+                <th class="num">Target C1</th>
+                <th class="num">Output C1</th>
+                <th class="num">OP Cần C1</th>
+                <th class="num">Target C2</th>
+                <th class="num">Output C2</th>
+                <th class="num">OP Cần C2</th>
+                <th class="num">Đạt (%)</th>
+                <th style="text-align:center;">Nguyên Nhân</th>
+              </tr>
+            </thead>
+            <tbody id="targetTableBody"></tbody>
+            <tfoot id="targetTableFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+<!-- ==================== [HẾT CỤM HTML 5/7] ==================== -->
+<!-- =====================================================================
+     [CỤM HTML 6/7] MENU BÁO CÁO KẾT QUẢ & XUẤT FILE EXCEL
+     ===================================================================== -->
+    <section id="menu-results" class="menu-section">
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">📋 BÁO CÁO TỔNG HỢP SẢN LƯỢNG & NHÂN LỰC</h2>
+          <div class="filter-controls">
+            <select id="resAreaFilter" class="pill-select" onchange="renderResults()">
+              <option value="ALL">Tất cả khu vực</option>
+            </select>
+            <button type="button" class="pill-btn active" onclick="exportResultsExcel()">📥 Xuất File Excel</button>
+          </div>
+        </div>
+
+        <div class="table-wrapper">
+          <table id="resultsTable">
+            <thead>
+              <tr>
+                <th>Khu Vực</th>
+                <th>Project</th>
+                <th>Finish goods</th>
+                <th class="num">CT (phút/100 pcs)</th>
+                <th class="num">Target C1</th>
+                <th class="num">Output C1</th>
+                <th class="num">Target C2</th>
+                <th class="num">Output C2</th>
+                <th class="num">Tổng Target</th>
+                <th class="num">Tổng Output</th>
+                <th class="num">Tỷ Lệ (%)</th>
+                <th class="num">Tổng OP Cần</th>
+                <th>Ghi Chú / Nguyên Nhân Hụt</th>
+              </tr>
+            </thead>
+            <tbody id="resultsTableBody"></tbody>
+            <tfoot id="resultsTableFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </section>
+<!-- ==================== [HẾT CỤM HTML 6/7] ==================== -->
+<!-- =====================================================================
+     [CỤM HTML 7/7] MENU ADMIN (THÊM/XÓA LINE, CT) & POPUP TRUY VẾT
+     ===================================================================== -->
+    <section id="menu-load-ct" class="menu-section">
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">1. KẾT NỐI GOOGLE SHEET & NẠP DỮ LIỆU EXCEL CYCLETIME</h2>
+        </div>
+        <div class="filter-controls" style="margin-bottom:12px;">
+          <input type="text" id="gasUrl" class="pill-input" style="flex:1; min-width:260px;" placeholder="Dán link Web App Google Apps Script..." />
+          <button type="button" class="pill-btn active" onclick="saveGasUrl()">💾 Lưu Link Cloud</button>
+          <label class="pill-btn" style="cursor:pointer;">
+            📂 Nạp File Excel CT
+            <input type="file" accept=".xlsx,.xls" style="display:none;" onchange="handleExcelUpload(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">2. THIẾT LẬP NHÂN SỰ MẶC ĐỊNH CỦA CÁC LINE (SỐ OP CHUẨN)</h2>
+          <button type="button" class="pill-btn active" onclick="openAddLineForm()">➕ Thêm Line / Khu Vực Mới</button>
+        </div>
+
+        <div id="addLineBox" class="add-form-box" style="display:none; margin-bottom:12px;">
+          <input type="text" id="newLineName" class="pill-input" placeholder="Tên Line mới (VD: Cutting, Assembly 2)..." />
+          <input type="number" id="newLineS1" class="pill-input" min="0" step="1" placeholder="OP Ca 1 (VD: 10)" />
+          <input type="number" id="newLineS2" class="pill-input" min="0" step="1" placeholder="OP Ca 2 (VD: 10)" />
+          <button type="button" class="pill-btn active" onclick="confirmAddLine()">✔ Xác Nhận Thêm Line</button>
+          <button type="button" class="pill-reset-btn" onclick="document.getElementById('addLineBox').style.display='none'">Hủy</button>
+        </div>
+
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:50px;">STT</th>
+                <th>Khu Vực / Line</th>
+                <th class="num">OP Mặc Định Ca 1</th>
+                <th class="num">OP Mặc Định Ca 2</th>
+                <th class="num">Tổng OP Line</th>
+                <th style="width:100px; text-align:center;">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="baseStaffBody"></tbody>
+            <tfoot id="baseStaffFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="glass-panel neon-card">
+        <div class="panel-header">
+          <h2 class="section-heading">3. DANH MỤC MÃ HÀNG & CYCLETIME (PHÚT / 100 PCS)</h2>
+          <div class="filter-controls">
+            <span id="adminLockBadge" class="lock-badge locked" onclick="toggleAdminAuth()">🔒 Đang khóa chỉnh sửa (Bấm mở khóa)</span>
+            <button type="button" class="pill-btn active" onclick="openAddItemForm()">➕ Thêm Mã Hàng</button>
+          </div>
+        </div>
+
+        <div id="addItemBox" class="add-form-box" style="display:none;">
+          <input type="text" id="newProj" class="pill-input" placeholder="Tên Project..." />
+          <input type="text" id="newFg" class="pill-input" placeholder="Mã Finish goods..." />
+          <input type="number" step="0.01" id="newCt" class="pill-input" placeholder="CT (phút/100 pcs)" />
+          <button type="button" class="pill-btn active" onclick="confirmAddItem()">✔ Xác Nhận Thêm</button>
+        </div>
+
+        <div id="ctAreaTabs" class="area-tabs" style="margin-top:12px;"></div>
+
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:50px;">STT</th>
+                <th>Project</th>
+                <th>Finish goods</th>
+                <th class="num">CT (phút/100 pcs)</th>
+                <th style="text-align:center; width:160px;">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="ctPreviewBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- CỬA SỔ POPUP DÙNG CHUNG (NGUYÊN NHÂN LỖI / TRUY VẾT KPI / ĐIỀU PHỐI) -->
+  <div id="reasonModal" class="modal-backdrop" onclick="if(event.target===this) closeReasonModal()">
+    <div class="modal-box">
+      <div class="panel-header" style="border-bottom:1px solid var(--glass-border); padding-bottom:10px;">
+        <h3 id="reasonModalTitle" class="section-heading">CHI TIẾT</h3>
+        <button type="button" class="pill-reset-btn" onclick="closeReasonModal()">✕ Đóng</button>
+      </div>
+      <div id="reasonModalBody"></div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
+<!-- ==================== [HẾT CỤM HTML 7/7] ==================== -->
+    <script src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'></script>
+<script src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'></script><script  src="./script.js"></script>
+
+  </body>
+  
+</html>
