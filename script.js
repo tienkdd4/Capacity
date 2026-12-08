@@ -1,7 +1,8 @@
 // =====================================================================
 // [KHUNG 1/20] CẤU HÌNH HỆ THỐNG & CSS DROP LIST NỔI LÊN TRÊN MỌI PANEL
 // =====================================================================
-const DEFAULT_GAS_URL ="https://script.google.com/macros/s/AKfycbz_y4LfXOELwOuXW4ryjc2lSwL0D0zruhR1gnN03B58A_l2LUEX2KjtdXW1Edl3kW4m/exec";
+const DEFAULT_GAS_URL ="https://script.google.com/macros/s/AKfycbxY8177_sYYYjHMSNPpDZpVgCE46C8CovcMHoJUVnFeABsjJjN6-sDHwe6Dgiw_S_zC/exec";
+
 const ADMIN_PASS = "1234";
 
 const DEFAULT_AREAS = ["EOL", "HOD assembly", "Taping HOD", "Wire harness", "Stitching", "Taping", "Punching", "Soldering"];
@@ -861,10 +862,18 @@ function recalculateCurrentArea() {
   const have1 = parseFloat(document.getElementById('opHaveShift1').value) || 0;
   const have2 = parseFloat(document.getElementById('opHaveShift2').value) || 0;
   const gap1 = have1 - op1, gap2 = have2 - op2;
+  const safeCurArea = currentTargetArea.replace(/'/g, "\\'");
+
+  const warnBtn1 = gap1 < -0.05
+    ? ' <button type="button" class="btn-smart-suggest" onclick="openSmartAllocationPopup(\'' + safeCurArea + '\')">💡 Thiếu ' + Math.abs(gap1).toFixed(1) + ' OP — Xem gợi ý chạy mã</button>'
+    : '';
+  const warnBtn2 = gap2 < -0.05
+    ? ' <button type="button" class="btn-smart-suggest" onclick="openSmartAllocationPopup(\'' + safeCurArea + '\')">💡 Thiếu ' + Math.abs(gap2).toFixed(1) + ' OP — Xem gợi ý chạy mã</button>'
+    : '';
 
   document.getElementById('areaShiftSummary').innerHTML =
-    '<div><b>CA 1:</b> Target <b>' + t1.toLocaleString() + '</b> | Output <b>' + o1.toLocaleString() + '</b> | OP Cần <b>' + op1.toFixed(2) + '</b> / Có <b>' + have1 + '</b> | Gap <span class="' + (gap1 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap1 >= 0 ? '+' : '') + gap1.toFixed(2) + '</span></div>' +
-    '<div><b>CA 2:</b> Target <b>' + t2.toLocaleString() + '</b> | Output <b>' + o2.toLocaleString() + '</b> | OP Cần <b>' + op2.toFixed(2) + '</b> / Có <b>' + have2 + '</b> | Gap <span class="' + (gap2 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap2 >= 0 ? '+' : '') + gap2.toFixed(2) + '</span></div>';
+    '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;"><b>CA 1:</b> Target <b>' + t1.toLocaleString() + '</b> | Output <b>' + o1.toLocaleString() + '</b> | OP Cần <b>' + op1.toFixed(2) + '</b> / Có <b>' + have1 + '</b> | Gap <span class="' + (gap1 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap1 >= 0 ? '+' : '') + gap1.toFixed(2) + '</span>' + warnBtn1 + '</div>' +
+    '<div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;"><b>CA 2:</b> Target <b>' + t2.toLocaleString() + '</b> | Output <b>' + o2.toLocaleString() + '</b> | OP Cần <b>' + op2.toFixed(2) + '</b> / Có <b>' + have2 + '</b> | Gap <span class="' + (gap2 < 0 ? 'gap-neg' : 'gap-pos') + '">' + (gap2 >= 0 ? '+' : '') + gap2.toFixed(2) + '</span>' + warnBtn2 + '</div>';
 }
 
 function buildNeonKpiCard(title, subTop, valText, pillText, pillClass, valClass, pct, ringColor, isWarn, clickAction) {
@@ -886,9 +895,9 @@ function buildNeonKpiCard(title, subTop, valText, pillText, pillClass, valClass,
     '<circle cx="33" cy="33" r="' + r + '" fill="none" stroke="' + ringColor + '" stroke-width="6" stroke-dasharray="' + c + '" stroke-dashoffset="' + offset + '" stroke-linecap="round" transform="rotate(-90 33 33)"/></svg>' +
     '<div class="ring-label">' + Math.round(pct) + '%</div></div></div>';
 }
-
+// ==================== [HẾT KHUNG JS 10/20] ====================
 // =====================================================================
-// [KHUNG 11/20] TÍNH TOÁN CHỈ SỐ TỔNG HỢP THEO NGÀY / TUẦN / THÁNG / NĂM
+// [KHUNG 11/20] TÍNH TOÁN CHỈ SỐ TỔNG HỢP (CÓ QUY ĐỔI HIỆU SUẤT ĐIỀU CHUYỂN)
 // =====================================================================
 function getDatesInSelectedPeriod(periodMode, anchorDate) {
   if (periodMode === 'WEEK') return getWeekDays(anchorDate).map(d => d.iso);
@@ -910,6 +919,20 @@ function getDatesInSelectedPeriod(periodMode, anchorDate) {
   return [anchorDate];
 }
 
+function getTransferEffPenalty(dateIso, areaName, shiftKey, mainEffPct) {
+  const logs = (typeof transferLogs !== 'undefined' && transferLogs[dateIso]) ? transferLogs[dateIso] : [];
+  let penalty = 0;
+  logs.forEach(item => {
+    if (item.to === areaName && item.shift === shiftKey) {
+      const trEff = parseFloat(item.effPct) || mainEffPct;
+      const ratio = mainEffPct > 0 ? (trEff / mainEffPct) : 1;
+      const equivOp = item.op * ratio;
+      penalty += (item.op - equivOp);
+    }
+  });
+  return penalty;
+}
+
 function computeFactoryStats(date, shiftMode, filterArea, opts) {
   const options = opts || {};
   const periodMode = options.periodMode || 'DAY';
@@ -918,7 +941,8 @@ function computeFactoryStats(date, shiftMode, filterArea, opts) {
 
   const dateList = getDatesInSelectedPeriod(periodMode, date);
   const workMin = parseFloat(document.getElementById('workMinutes').value) || 620;
-  const eff = (parseFloat(document.getElementById('efficiency').value) || 90) / 100;
+  const mainEffPct = parseFloat(document.getElementById('efficiency').value) || 90;
+  const eff = mainEffPct / 100;
   const effMinPer100 = workMin * eff * 100;
   const areas = getAreas();
   const activeAreas = (!filterArea || filterArea === 'ALL') ? areas : [filterArea];
@@ -952,8 +976,14 @@ function computeFactoryStats(date, shiftMode, filterArea, opts) {
 
       const isSun = new Date(dIso + 'T00:00:00').getDay() === 0;
       const haveObj = getAreaOpForDate(dIso, area);
-      const h1 = (isSun && !shiftOpHave[dIso + '_' + area]) ? 0 : (parseFloat(haveObj.s1) || 0);
-      const h2 = (isSun && !shiftOpHave[dIso + '_' + area]) ? 0 : (parseFloat(haveObj.s2) || 0);
+      const rawH1 = (isSun && !shiftOpHave[dIso + '_' + area]) ? 0 : (parseFloat(haveObj.s1) || 0);
+      const rawH2 = (isSun && !shiftOpHave[dIso + '_' + area]) ? 0 : (parseFloat(haveObj.s2) || 0);
+
+      // Quy đổi OP hiệu dụng sau khi tính chênh lệch hiệu suất của nhân sự điều chuyển
+      const pen1 = getTransferEffPenalty(dIso, area, 'S1', mainEffPct);
+      const pen2 = getTransferEffPenalty(dIso, area, 'S2', mainEffPct);
+      const h1 = Math.max(0, rawH1 - pen1);
+      const h2 = Math.max(0, rawH2 - pen2);
 
       if (periodMode === 'DAY' || (dayT1 + dayT2) > 0 || shiftOpHave[dIso + '_' + area]) {
         h1Sum += h1; h2Sum += h2;
@@ -984,6 +1014,7 @@ function computeFactoryStats(date, shiftMode, filterArea, opts) {
 
   return { grandT, grandForecast, grandO, grandNeed, grandHave, areaStats };
 }
+// ==================== [HẾT KHUNG JS 11/20] ====================
 
 // =====================================================================
 // [KHUNG 12/20] POPUP XEM CHI TIẾT CÁC VẤN ĐỀ KHÔNG ĐẠT TARGET
@@ -1033,7 +1064,7 @@ function openAreaIssuesPopup(areaFilter) {
   document.getElementById('reasonModal').classList.add('open');
 }
 // =====================================================================
-// [KHUNG 13/20] HỆ THỐNG 3 VÙNG RAG, BIỂU ĐỒ BOTTLENECK & BIỂU ĐỒ PARETO
+// [KHUNG 13/20] HỆ THỐNG 3 VÙNG RAG, BIỂU ĐỒ BOTTLENECK, OUTPUT & PARETO
 // =====================================================================
 function getRagStatusInfo(need, have) {
   if (have <= 0 && need <= 0) return { cls: 'rag-opt', barCls: 'need-opt', pillCls: 'pill-teal', label: 'Chưa chạy', util: 0 };
@@ -1063,6 +1094,51 @@ function renderCapacityBottleneckChart(areaStats) {
       '</div>' +
       '<div class="col-lbl">' + (isBottleneck ? '🔥 ' : '') + st.area + '</div>' +
       '<div class="col-util-tag" style="color:' + (isBottleneck ? '#f43f5e' : 'var(--text-sub)') + ';">' + rag.util.toFixed(0) + '% tải</div>' +
+    '</div>';
+  }).join('');
+}
+
+function renderOutputVsTargetChart(areaStats, grandT, grandO) {
+  const box = document.getElementById('outputVsTargetColumnChart');
+  const badge = document.getElementById('outputTargetTotalBadge');
+  if (!box) return;
+
+  const overallRate = grandT > 0 ? ((grandO / grandT) * 100).toFixed(1) : '0.0';
+  if (badge) {
+    badge.innerText = 'Toàn xưởng: ' + grandO.toLocaleString() + ' / ' + grandT.toLocaleString() + ' pcs (' + overallRate + '%)';
+  }
+
+  let maxQty = 1;
+  areaStats.forEach(st => { maxQty = Math.max(maxQty, st.t, st.o); });
+
+  box.innerHTML = areaStats.map(st => {
+    const safeArea = st.area.replace(/'/g, "\\'");
+    const hTarget = Math.round((st.t / maxQty) * 140);
+    const hOutput = Math.round((st.o / maxQty) * 140);
+    const rate = st.t > 0 ? (st.o / st.t) * 100 : 0;
+
+    let outCls = 'out-low';
+    let rateColor = '#f43f5e';
+    if (st.t === 0) {
+      rateColor = 'var(--text-sub)';
+    } else if (rate >= 95) {
+      outCls = 'out-good';
+      rateColor = '#10b981';
+    } else if (rate >= 80) {
+      outCls = 'out-warn';
+      rateColor = '#f59e0b';
+    }
+
+    const fmtT = st.t >= 1000 ? (st.t / 1000).toFixed(1) + 'k' : st.t;
+    const fmtO = st.o >= 1000 ? (st.o / 1000).toFixed(1) + 'k' : st.o;
+
+    return '<div class="col-group" onclick="openAreaIssuesPopup(\'' + safeArea + '\')" title="' + st.area + ': Thực tế ' + st.o.toLocaleString() + ' / Kế hoạch ' + st.t.toLocaleString() + ' pcs">' +
+      '<div class="col-bars-pair">' +
+        '<div class="col-bar target-bar" style="height:' + hTarget + 'px;"><span class="col-bar-val">' + fmtT + '</span></div>' +
+        '<div class="col-bar ' + outCls + '" style="height:' + hOutput + 'px;"><span class="col-bar-val">' + fmtO + '</span></div>' +
+      '</div>' +
+      '<div class="col-lbl">' + st.area + '</div>' +
+      '<div class="col-util-tag" style="color:' + rateColor + '; font-weight:800;">' + (st.t > 0 ? rate.toFixed(1) + '% đạt' : 'Chưa chạy') + '</div>' +
     '</div>';
   }).join('');
 }
@@ -1123,6 +1199,8 @@ function renderParetoLossChart(dateList, filterArea, filterProjs, filterFg) {
     '</div>';
   }).join('');
 }
+// ==================== [HẾT KHUNG JS 13/20] ====================
+
 // =====================================================================
 // [KHUNG 14/20] POPUP TRUY VẾT CHI TIẾT KHI BẤM VÀO TỪNG THẺ KPI
 // =====================================================================
@@ -1247,6 +1325,7 @@ function renderDashboard() {
     buildNeonKpiCard("CÂN ĐỐI GAP NHÂN LỰC", "Dư (+) / Thiếu (-) toàn xưởng", gGapTxt + " OP", grandGap < 0 ? "Phát hiện thiếu OP" : "Đủ nhân lực đáp ứng", grandGap < 0 ? "pill-red" : "pill-green", grandGap < 0 ? "val-red" : "val-green", Math.min(100, Math.abs(grandGap) * 10), grandGap < 0 ? "#f43f5e" : "#2dd4bf", grandGap < 0, "openTransferPopupModal()");
 
   renderCapacityBottleneckChart(stats.areaStats);
+  renderOutputVsTargetChart(stats.areaStats, stats.grandT, stats.grandO);
   renderParetoLossChart(getDatesInSelectedPeriod(periodMode, date), selVal, selectedProjsState.dash, fgVal);
 
   const manpowerLoss = Math.max(0, stats.grandT - stats.grandForecast);
@@ -1304,41 +1383,129 @@ function renderDashboard() {
     '</div>';
   }).join('');
 }
+// ==================== [HẾT KHUNG JS 15/20] ====================
+
 // =====================================================================
-// [KHUNG 16/20] ĐIỀU PHỐI NHÂN LỰC NỘI BỘ TỪNG CA (CA 1 RIÊNG - CA 2 RIÊNG)
+// [KHUNG 16-1/20] XÁC NHẬN ĐIỀU CHUYỂN (CÓ HIỆU SUẤT %) & GHÉP CẶP CÙNG CA
 // =====================================================================
+let transferLogs = JSON.parse(localStorage.getItem('factory_transfer_logs')) || {};
+
+function executeShiftTransfer(dateIso, shiftKey, fromArea, toArea, opQty, noteText, customEffPct) {
+  const qty = parseFloat(opQty) || 0;
+  if (qty <= 0) return alert("Số lượng OP điều chuyển phải lớn hơn 0!");
+  if (fromArea === toArea) return alert("Bộ phận chuyển đi và bộ phận nhận không được trùng nhau!");
+
+  const mainEffPct = parseFloat(document.getElementById('efficiency').value) || 90;
+  let trEffPct = parseFloat(customEffPct);
+
+  if (isNaN(trEffPct)) {
+    const effInputEl = document.getElementById('logEffPct');
+    const defaultEff = (effInputEl && effInputEl.value) ? effInputEl.value : '80';
+    const promptVal = prompt(
+      'Nhập Hiệu suất (%) của ' + qty + ' OP chuyển từ ' + fromArea + ' sang ' + toArea +
+      '\n(Line chính đang chạy hiệu suất ' + mainEffPct + '%. Nhập ' + defaultEff + ' nếu người chuyển sang đạt ' + defaultEff + '%):',
+      defaultEff
+    );
+    if (promptVal === null) return;
+    trEffPct = parseFloat(promptVal) || mainEffPct;
+  }
+
+  const equivOp = +(qty * (trEffPct / Math.max(1, mainEffPct))).toFixed(2);
+  const shiftField = shiftKey === 'S1' ? 's1' : 's2';
+  const shiftLabel = shiftKey === 'S1' ? 'Ca 1' : 'Ca 2';
+
+  const fromCur = { ...getAreaOpForDate(dateIso, fromArea) };
+  const toCur = { ...getAreaOpForDate(dateIso, toArea) };
+
+  fromCur[shiftField] = Math.max(0, +((parseFloat(fromCur[shiftField]) || 0) - qty).toFixed(2));
+  toCur[shiftField] = +((parseFloat(toCur[shiftField]) || 0) + qty).toFixed(2);
+
+  shiftOpHave[dateIso + '_' + fromArea] = fromCur;
+  shiftOpHave[dateIso + '_' + toArea] = toCur;
+  localStorage.setItem('factory_shift_op_have', JSON.stringify(shiftOpHave));
+
+  if (!transferLogs[dateIso]) transferLogs[dateIso] = [];
+  transferLogs[dateIso].unshift({
+    id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    time: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    shift: shiftKey,
+    from: fromArea,
+    to: toArea,
+    op: qty,
+    effPct: trEffPct,
+    mainEffPct: mainEffPct,
+    equivOp: equivOp,
+    note: noteText || ('Hỗ trợ ' + shiftLabel + ' (Hiệu suất ' + trEffPct + '% vs ' + mainEffPct + '%)')
+  });
+  localStorage.setItem('factory_transfer_logs', JSON.stringify(transferLogs));
+
+  closeReasonModal();
+  initAllViews();
+  scheduleCloudSave();
+  setStatus('Đã chuyển ' + qty + ' OP (HS ' + trEffPct + '% ≈ ' + equivOp + ' OP chuẩn) sang ' + toArea);
+}
+
+function addManualTransferLog() {
+  const dateIso = document.getElementById('dashDate').value || document.getElementById('planDate').value;
+  const shiftKey = document.getElementById('logShiftSel').value;
+  const fromArea = document.getElementById('logFromArea').value;
+  const toArea = document.getElementById('logToArea').value;
+  const opQty = parseFloat(document.getElementById('logOpQty').value) || 0;
+  const effInput = parseFloat(document.getElementById('logEffPct').value);
+  const note = (document.getElementById('logNoteInput').value || '').trim();
+
+  if (opQty <= 0) return alert("Vui lòng nhập số OP điều chuyển!");
+  executeShiftTransfer(dateIso, shiftKey, fromArea, toArea, opQty, note, effInput);
+  document.getElementById('logOpQty').value = '';
+  document.getElementById('logNoteInput').value = '';
+}
+
+function revertTransferLog(dateIso, logId) {
+  const list = transferLogs[dateIso] || [];
+  const idx = list.findIndex(x => x.id === logId);
+  if (idx === -1) return;
+
+  const item = list[idx];
+  if (!confirm('Hoàn tác lệnh chuyển ' + item.op + ' OP từ ' + item.from + ' sang ' + item.to + '?')) return;
+
+  const shiftField = item.shift === 'S1' ? 's1' : 's2';
+  const fromCur = { ...getAreaOpForDate(dateIso, item.from) };
+  const toCur = { ...getAreaOpForDate(dateIso, item.to) };
+
+  fromCur[shiftField] = +((parseFloat(fromCur[shiftField]) || 0) + item.op).toFixed(2);
+  toCur[shiftField] = Math.max(0, +((parseFloat(toCur[shiftField]) || 0) - item.op).toFixed(2));
+
+  shiftOpHave[dateIso + '_' + item.from] = fromCur;
+  shiftOpHave[dateIso + '_' + item.to] = toCur;
+  localStorage.setItem('factory_shift_op_have', JSON.stringify(shiftOpHave));
+
+  list.splice(idx, 1);
+  transferLogs[dateIso] = list;
+  localStorage.setItem('factory_transfer_logs', JSON.stringify(transferLogs));
+
+  initAllViews();
+  scheduleCloudSave();
+  setStatus('Đã hoàn tác lệnh điều chuyển nhân lực');
+}
+
 function buildShiftPlanData(areaStats, shiftKey) {
   let surplus = [];
   let deficit = [];
   let moves = [];
   let otAlerts = [];
 
-  // Chỉ lọc và ghép cặp các line trong CÙNG MỘT CA (shiftKey = 'S1' hoặc 'S2')
   areaStats.forEach(st => {
     const gapVal = shiftKey === 'S1' ? st.gap1 : st.gap2;
     const needVal = shiftKey === 'S1' ? st.need1 : st.need2;
     const haveVal = shiftKey === 'S1' ? st.have1 : st.have2;
 
     if (gapVal >= 0.3) {
-      surplus.push({
-        area: st.area,
-        avail: gapVal,
-        origAvail: gapVal,
-        have: haveVal,
-        need: needVal
-      });
+      surplus.push({ area: st.area, avail: gapVal, origAvail: gapVal, have: haveVal, need: needVal });
     } else if (gapVal <= -0.3) {
-      deficit.push({
-        area: st.area,
-        short: Math.abs(gapVal),
-        origShort: Math.abs(gapVal),
-        have: haveVal,
-        need: needVal
-      });
+      deficit.push({ area: st.area, short: Math.abs(gapVal), origShort: Math.abs(gapVal), have: haveVal, need: needVal });
     }
   });
 
-  // Ưu tiên lấy từ line dư nhiều nhất trong cùng ca để bù cho line thiếu nhiều nhất trong cùng ca
   surplus.sort((a, b) => b.avail - a.avail);
   deficit.sort((a, b) => b.short - a.short);
 
@@ -1352,8 +1519,7 @@ function buildShiftPlanData(areaStats, shiftKey) {
       moves.push({
         from: giver.area,
         to: receiver.area,
-        op: moveOp,
-        giverAvailBefore: giver.avail,
+        op: +moveOp.toFixed(1),
         recNeed: receiver.need,
         recHave: receiver.have,
         isFull: (receiver.short - moveOp) < 0.3
@@ -1366,18 +1532,12 @@ function buildShiftPlanData(areaStats, shiftKey) {
     if (receiver.short < 0.3) dIdx++;
   }
 
-  // Nếu đã dùng hết toàn bộ OP dư của riêng ca này mà vẫn còn line thiếu -> Cảnh báo tăng ca / giãn target
   const workHours = (parseFloat(document.getElementById('workMinutes').value) || 620) / 60;
   while (dIdx < deficit.length) {
     const rem = deficit[dIdx];
     if (rem.short >= 0.3) {
       const otHours = ((rem.short * workHours) / Math.max(1, rem.have)).toFixed(1);
-      otAlerts.push({
-        area: rem.area,
-        short: rem.short,
-        have: rem.have,
-        otHours: otHours
-      });
+      otAlerts.push({ area: rem.area, short: rem.short, have: rem.have, otHours: otHours });
     }
     dIdx++;
   }
@@ -1385,13 +1545,19 @@ function buildShiftPlanData(areaStats, shiftKey) {
   const idleSurplus = surplus.filter(s => s.avail >= 0.3);
   return { moves, otAlerts, idleSurplus };
 }
+// ==================== [HẾT KHUNG JS 16-1/20] ====================
 
-function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
+
+// =====================================================================
+// [KHUNG 16-2/20] HIỂN THỊ CỘT LỆNH ĐIỀU PHỐI CA 1 - CA 2 & POPUP PHÓNG TO
+// =====================================================================
+function renderSingleShiftColumnHtml(dateIso, shiftKey, title, badgeCls, areaStats) {
   const plan = buildShiftPlanData(areaStats, shiftKey);
   const totalActions = plan.moves.length + plan.otAlerts.length;
   const shiftShortLabel = shiftKey === 'S1' ? 'Ca 1' : 'Ca 2';
 
   let movesHtml = plan.moves.map(m => {
+    const safeFrom = m.from.replace(/'/g, "\\'");
     const safeTo = m.to.replace(/'/g, "\\'");
     const statusTag = m.isFull
       ? '<span style="color:var(--accent-emerald); font-weight:800;">✔ Đủ 100%</span>'
@@ -1404,8 +1570,8 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
         '<span class="line-node">' + m.to + ' <small style="color:var(--text-sub); font-weight:600;">(' + shiftShortLabel + ')</small></span>' +
       '</div>' +
       '<div class="move-sub-meta">' +
-        '<span>Nội bộ ' + shiftShortLabel + ': Có <b>' + m.recHave.toFixed(0) + '</b> / Cần <b>' + m.recNeed.toFixed(1) + '</b> OP • ' + statusTag + '</span>' +
-        '<button class="btn-trace-pill" style="padding:3px 9px;" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeTo + '\')">Sửa ↗</button>' +
+        '<span>Có <b>' + m.recHave.toFixed(0) + '</b> / Cần <b>' + m.recNeed.toFixed(1) + '</b> OP • ' + statusTag + '</span>' +
+        '<button type="button" class="pill-btn active" style="padding:4px 10px; font-size:11.5px;" onclick="executeShiftTransfer(\'' + dateIso + '\', \'' + shiftKey + '\', \'' + safeFrom + '\', \'' + safeTo + '\', ' + m.op + ', \'Điều phối theo gợi ý hệ thống\')">✅ Xác nhận chuyển</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -1418,8 +1584,8 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
         '<span class="ot-warn-pill">Thiếu ' + o.short.toFixed(1) + ' OP (Hết nguồn ' + shiftShortLabel + ')</span>' +
       '</div>' +
       '<div class="move-sub-meta">' +
-        '<span>Không lấy chéo ca • Đề xuất tăng ca: <b>+' + o.otHours + 'h/người</b> (' + o.have.toFixed(0) + ' OP)</span>' +
-        '<button class="btn-trace-pill" style="padding:3px 9px;" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeArea + '\')">Sửa ↗</button>' +
+        '<span>Đề xuất tăng ca: <b>+' + o.otHours + 'h/người</b> (' + o.have.toFixed(0) + ' OP)</span>' +
+        '<button type="button" class="btn-trace-pill" style="padding:3px 9px;" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'' + safeArea + '\')">Sửa ↗</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -1436,7 +1602,7 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
         s.area + ' <b style="color:var(--accent-emerald);">+' + s.avail.toFixed(1) + '</b></span>';
     }).join('');
     poolHtml = '<div class="surplus-pool-box">' +
-      '<div class="surplus-pool-title">🟢 Nguồn OP dư trong ' + shiftShortLabel + ' sẵn sàng điều chuyển (' + plan.idleSurplus.length + ' line)</div>' +
+      '<div class="surplus-pool-title">🟢 Nguồn OP dư trong ' + shiftShortLabel + ' sẵn sàng hỗ trợ (' + plan.idleSurplus.length + ' line)</div>' +
       '<div class="surplus-chips-wrap">' + chips + '</div>' +
     '</div>';
   }
@@ -1450,16 +1616,16 @@ function renderSingleShiftColumnHtml(shiftKey, title, badgeCls, areaStats) {
   '</div>';
 }
 
-function renderTransferTableHtml(areaStats, shiftMode) {
+function renderTransferTableHtml(dateIso, areaStats, shiftMode) {
   if (shiftMode === 'S1') {
-    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml('S1', '☀️ CA 1 (CHỈ ĐIỀU PHỐI NỘI BỘ CA 1)', 'badge-s1', areaStats) + '</div>';
+    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml(dateIso, 'S1', '☀️ CA 1 (NỘI BỘ CA 1)', 'badge-s1', areaStats) + '</div>';
   }
   if (shiftMode === 'S2') {
-    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml('S2', '🌙 CA 2 (CHỈ ĐIỀU PHỐI NỘI BỘ CA 2)', 'badge-s2', areaStats) + '</div>';
+    return '<div style="grid-column:1/-1;">' + renderSingleShiftColumnHtml(dateIso, 'S2', '🌙 CA 2 (NỘI BỘ CA 2)', 'badge-s2', areaStats) + '</div>';
   }
   return '<div class="shift-split-grid" style="grid-column:1/-1;">' +
-    renderSingleShiftColumnHtml('S1', '☀️ CA 1 (NỘI BỘ CA 1)', 'badge-s1', areaStats) +
-    renderSingleShiftColumnHtml('S2', '🌙 CA 2 (NỘI BỘ CA 2)', 'badge-s2', areaStats) +
+    renderSingleShiftColumnHtml(dateIso, 'S1', '☀️ CA 1 (NỘI BỘ CA 1)', 'badge-s1', areaStats) +
+    renderSingleShiftColumnHtml(dateIso, 'S2', '🌙 CA 2 (NỘI BỘ CA 2)', 'badge-s2', areaStats) +
   '</div>';
 }
 
@@ -1473,10 +1639,10 @@ function openTransferPopupModal() {
 
   document.getElementById('reasonModalTitle').innerText = '🔀 BẢNG LỆNH ĐIỀU PHỐI NHÂN LỰC THEO ĐÚNG CA (' + date + ')';
   document.getElementById('reasonModalBody').innerHTML =
-    renderTransferTableHtml(stats.areaStats, shiftMode) +
+    renderTransferTableHtml(date, stats.areaStats, shiftMode) +
     '<div class="filter-controls" style="justify-content:center; margin-top:16px; gap:12px;">' +
-      '<button class="pill-btn active" onclick="closeReasonModal(); jumpToDetail(\'input-target\', \'\')">✍️ Mở Bảng Nhập Target / Output</button>' +
-      '<button class="pill-reset-btn" onclick="closeReasonModal(); jumpToDetail(\'results\', \'\')">📋 Xem Báo Cáo Chi Tiết</button>' +
+      '<button type="button" class="pill-btn active" onclick="closeReasonModal(); jumpToDetail(\'transfer\', \'\')">📜 Xem Nhật Ký Điều Chuyển</button>' +
+      '<button type="button" class="pill-reset-btn" onclick="closeReasonModal(); jumpToDetail(\'results\', \'\')">📋 Xem Báo Cáo Chi Tiết</button>' +
     '</div>';
 
   document.getElementById('reasonModal').classList.add('open');
@@ -1494,13 +1660,59 @@ function generateDetailedTransferPlan(date, areaStats, shiftMode) {
                     (p1.moves.length + p1.otAlerts.length + p2.moves.length + p2.otAlerts.length)));
 
   badge.innerHTML = '<span style="cursor:pointer;" onclick="openTransferPopupModal()" title="Bấm để mở cửa sổ Popup phóng to">🔍 ' + totalCmds + ' lệnh điều chuyển cùng ca (' + date + ') — Phóng to ↗</span>';
-  box.innerHTML = renderTransferTableHtml(areaStats, shiftMode);
+  box.innerHTML = renderTransferTableHtml(date, areaStats, shiftMode);
 }
-// ==================== [HẾT KHUNG JS 16/20] ====================
+// ==================== [HẾT KHUNG JS 16-2/20] ====================
 
 // =====================================================================
-// [KHUNG 17/20] BẢNG CÂN ĐỐI LUÂN CHUYỂN, BÁO CÁO KẾT QUẢ & LỊCH SỬ LỖI
+// [KHUNG 17-1/20] NHẬT KÝ LỊCH SỬ ĐIỀU CHUYỂN & BẢNG CÂN ĐỐI NHÂN LỰC
 // =====================================================================
+function renderTransferLogsTable(dateIso) {
+  const tbody = document.getElementById('transferLogTableBody');
+  const countBadge = document.getElementById('transferLogCountBadge');
+  const fromSel = document.getElementById('logFromArea');
+  const toSel = document.getElementById('logToArea');
+  if (!tbody) return;
+
+  const areas = getAreas();
+  if (fromSel && fromSel.options.length !== areas.length) {
+    const optsHtml = areas.map(a => '<option value="' + a + '">' + a + '</option>').join('');
+    fromSel.innerHTML = optsHtml;
+    toSel.innerHTML = optsHtml;
+    if (areas.length > 1) toSel.selectedIndex = 1;
+  }
+
+  const mainEffPct = parseFloat(document.getElementById('efficiency').value) || 90;
+  const logs = transferLogs[dateIso] || [];
+  if (countBadge) countBadge.innerText = logs.length + ' lượt điều chuyển (' + dateIso + ')';
+
+  if (logs.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:18px; color:var(--text-sub);">Chưa có lịch sử điều chuyển nhân lực nào được ghi nhận trong ngày <b>' + dateIso + '</b>.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = logs.map(item => {
+    const shiftBadge = item.shift === 'S1'
+      ? '<span class="badge-shift-pill badge-s1">☀️ Ca 1</span>'
+      : '<span class="badge-shift-pill badge-s2">🌙 Ca 2</span>';
+    const trEff = parseFloat(item.effPct) || mainEffPct;
+    const equiv = +(item.op * (trEff / Math.max(1, mainEffPct))).toFixed(2);
+    const effCls = trEff < mainEffPct ? 'pill-orange' : 'pill-green';
+
+    return '<tr>' +
+      '<td><b>' + item.time + '</b></td>' +
+      '<td>' + shiftBadge + '</td>' +
+      '<td>' + item.from + '</td>' +
+      '<td><b style="color:var(--accent-teal);">' + item.to + '</b></td>' +
+      '<td class="num"><b>+' + item.op + ' người</b></td>' +
+      '<td class="num"><span class="loss-pill ' + effCls + '">' + trEff + '%</span></td>' +
+      '<td class="num" style="font-weight:800; color:var(--accent-purple);">' + equiv.toFixed(2) + ' OP chuẩn</td>' +
+      '<td style="font-size:12.5px;">' + (item.note || '-') + '</td>' +
+      '<td style="text-align:center;"><button type="button" class="btn-sm btn-del" onclick="revertTransferLog(\'' + dateIso + '\', \'' + item.id + '\')">↩ Hoàn tác</button></td>' +
+    '</tr>';
+  }).join('');
+}
+
 function renderTransferMenu() {
   const tbody = document.getElementById('dashTableBody');
   if (!tbody) return;
@@ -1515,14 +1727,14 @@ function renderTransferMenu() {
     const gapCls = st.gap < 0 ? 'gap-neg' : 'gap-pos';
     const gapTxt = (st.gap >= 0 ? '+' : '') + st.gap.toFixed(2);
     let statusHtml = '<span class="loss-pill pill-teal">Cân bằng</span>';
-    if (st.gap <= -0.3) statusHtml = '<button class="alert-link-btn" onclick="jumpToDetail(\'input-target\', \'' + safeArea + '\')">Thiếu ' + Math.abs(st.gap).toFixed(1) + ' OP (Sửa)</button>';
+    if (st.gap <= -0.3) statusHtml = '<button type="button" class="alert-link-btn" onclick="jumpToDetail(\'input-target\', \'' + safeArea + '\')">Thiếu ' + Math.abs(st.gap).toFixed(1) + ' OP (Sửa)</button>';
     else if (st.gap >= 0.3) statusHtml = '<span class="loss-pill pill-green">Dư ' + st.gap.toFixed(1) + ' OP</span>';
 
     return '<tr><td><b>' + st.area + '</b></td><td class="num">' + st.t.toLocaleString() + '</td>' +
       '<td class="num" style="font-weight:700; color:var(--accent-teal);">' + st.o.toLocaleString() + '</td>' +
       '<td class="num"><b>' + (st.t > 0 ? st.rate.toFixed(1) + '%' : '-') + '</b></td>' +
       '<td class="num" style="font-weight:700; color:var(--accent-purple);">' + st.need.toFixed(2) + '</td>' +
-      '<td class="num">' + st.have.toFixed(1) + '</td><td class="num ' + gapCls + '">' + gapTxt + '</td>' +
+      '<td class="num">' + st.have.toFixed(2) + '</td><td class="num ' + gapCls + '">' + gapTxt + '</td>' +
       '<td style="text-align:center;">' + statusHtml + '</td></tr>';
   }).join('');
 
@@ -1530,13 +1742,17 @@ function renderTransferMenu() {
   const grandRate = grandT > 0 ? (grandO / grandT) * 100 : 0;
   document.getElementById('dashTableFoot').innerHTML = '<tr><td>TỔNG CỘNG TOÀN XƯỞNG</td><td class="num">' + grandT.toLocaleString() + '</td>' +
     '<td class="num" style="color:var(--accent-teal);">' + grandO.toLocaleString() + '</td><td class="num">' + (grandT > 0 ? grandRate.toFixed(1) + '%' : '-') + '</td>' +
-    '<td class="num" style="color:var(--accent-purple);">' + grandNeed.toFixed(2) + '</td><td class="num">' + grandHave.toFixed(1) + '</td>' +
+    '<td class="num" style="color:var(--accent-purple);">' + grandNeed.toFixed(2) + '</td><td class="num">' + grandHave.toFixed(2) + '</td>' +
     '<td class="num ' + (grandGap < 0 ? 'gap-neg' : 'gap-pos') + '">' + (grandGap >= 0 ? '+' : '') + grandGap.toFixed(2) + '</td>' +
     '<td style="text-align:center;">' + (grandGap < 0 ? 'Thiếu tổng thể' : 'Đủ tổng thể') + '</td></tr>';
 
   generateDetailedTransferPlan(date, stats.areaStats, shiftMode);
+  renderTransferLogsTable(date);
 }
-
+// ==================== [HẾT KHUNG JS 17-1/20] ====================
+// =====================================================================
+// [KHUNG 17-2/20] BẢNG BÁO CÁO KẾT QUẢ TỔNG HỢP & XUẤT FILE EXCEL
+// =====================================================================
 function renderResults() {
   const select = document.getElementById('resAreaFilter');
   if (!select) return;
@@ -1547,14 +1763,25 @@ function renderResults() {
 
   const date = document.getElementById('planDate').value;
   const workMin = parseFloat(document.getElementById('workMinutes').value) || 620;
-  const eff = (parseFloat(document.getElementById('efficiency').value) || 90) / 100;
+  const mainEffPct = parseFloat(document.getElementById('efficiency').value) || 90;
+  const eff = mainEffPct / 100;
   const effMinPer100 = workMin * eff * 100;
   const filterArea = select.value;
   const targetAreas = filterArea === 'ALL' ? areas : [filterArea];
 
+  const dayLogs = transferLogs[date] || [];
   let html = '', sumT1 = 0, sumO1 = 0, sumT2 = 0, sumO2 = 0, sumOp = 0;
 
   targetAreas.forEach(area => {
+    const areaTransfers = dayLogs.filter(l => l.to === area || l.from === area);
+    const transferNote = areaTransfers.map(l => {
+      const trEff = parseFloat(l.effPct) || mainEffPct;
+      const equiv = +(l.op * (trEff / Math.max(1, mainEffPct))).toFixed(2);
+      return l.to === area
+        ? ('<span style="color:#10b981;">[Nhận +' + l.op + ' người ' + (l.shift === 'S1' ? 'C1' : 'C2') + ' từ ' + l.from + ' (HS ' + trEff + '% ≈ ' + equiv + ' OP)]</span>')
+        : ('<span style="color:#f59e0b;">[Chuyển -' + l.op + ' người ' + (l.shift === 'S1' ? 'C1' : 'C2') + ' sang ' + l.to + ']</span>');
+    }).join(' ');
+
     (db[area] || []).forEach(r => {
       const fg = String(r['Finish goods']), ct = parseFloat(r['Cycletime']) || 0;
       const saved = shiftData[date + '_' + area + '_' + fg] || { t1: 0, o1: 0, t2: 0, o2: 0 };
@@ -1564,9 +1791,11 @@ function renderResults() {
       const rate = rowT > 0 ? ((rowO / rowT) * 100).toFixed(1) + '%' : '-';
       const totalOp = (ct > 0 && effMinPer100 > 0) ? (rowT * ct) / effMinPer100 : 0;
 
-      const reasonSummary = (saved.reasonCat || saved.reasonDetail)
+      let reasonSummary = (saved.reasonCat || saved.reasonDetail)
         ? ('<b>[' + (saved.reasonCat || 'Sự cố') + ']</b> ' + (saved.reasonDetail || '') + (saved.reasonAction ? (' → <i>Xử lý: ' + saved.reasonAction + '</i>') : ''))
-        : (rowT > 0 && rowO < rowT ? '<span style="color:#f43f5e;">Chưa ghi chú nguyên nhân</span>' : '-');
+        : (rowT > 0 && rowO < rowT ? '<span style="color:#f43f5e;">Chưa ghi chú nguyên nhân</span>' : '');
+
+      const combinedNote = [transferNote, reasonSummary].filter(Boolean).join('<br>') || '-';
 
       if (rowT > 0 || rowO > 0 || filterArea !== 'ALL') {
         sumT1 += vt1; sumO1 += vo1; sumT2 += vt2; sumO2 += vo2; sumOp += totalOp;
@@ -1575,7 +1804,7 @@ function renderResults() {
           '<td class="num">' + vt2.toLocaleString() + '</td><td class="num">' + vo2.toLocaleString() + '</td>' +
           '<td class="num"><b>' + rowT.toLocaleString() + '</b></td><td class="num" style="font-weight:700; color:var(--accent-teal);">' + rowO.toLocaleString() + '</td>' +
           '<td class="num"><b>' + rate + '</b></td><td class="num" style="font-weight:700; color:var(--accent-purple);">' + totalOp.toFixed(2) + '</td>' +
-          '<td style="font-size:12.5px; max-width:260px;">' + reasonSummary + '</td></tr>';
+          '<td style="font-size:12.5px; max-width:280px;">' + combinedNote + '</td></tr>';
       }
     });
   });
@@ -1594,6 +1823,7 @@ function exportResultsExcel() {
   const wb = XLSX.utils.table_to_book(table, { sheet: "KetQua_Capacity_Output" });
   XLSX.writeFile(wb, 'BaoCao_Capacity_Output_' + document.getElementById('planDate').value + '.xlsx');
 }
+// ==================== [HẾT KHUNG JS 17-2/20] ====================
 
 // =====================================================================
 // [KHUNG 18/20] KẾ HOẠCH TUẦN 7 NGÀY (T2-CN) & BẢNG DỰ BÁO OP TOÀN XƯỞNG
@@ -1821,3 +2051,190 @@ setInterval(() => {
   if (timerEl) timerEl.innerText = countdown;
 }, 1000);
 // ==================== [HẾT TOÀN BỘ 20 KHUNG JS] ====================
+// =====================================================================
+// [KHUNG JS 21] POPUP GỢI Ý PHÂN BỔ MÃ CHẠY ƯU TIÊN KHI THIẾU NHÂN LỰC (OP)
+// =====================================================================
+function computeSmartAllocationForShift(dateIso, areaName, shiftKey) {
+  const workMin = parseFloat(document.getElementById('workMinutes').value) || 620;
+  const eff = (parseFloat(document.getElementById('efficiency').value) || 90) / 100;
+  const effMinPer100 = workMin * eff * 100;
+
+  const haveObj = getAreaOpForDate(dateIso, areaName);
+  const availOp = parseFloat(shiftKey === 'S1' ? haveObj.s1 : haveObj.s2) || 0;
+  const targetField = shiftKey === 'S1' ? 't1' : 't2';
+
+  const rows = db[areaName] || [];
+  let activeItems = [];
+
+  rows.forEach(r => {
+    const fg = String(r['Finish goods']);
+    const ct = parseFloat(r['Cycletime']) || 0;
+    const saved = shiftData[dateIso + '_' + areaName + '_' + fg] || { t1: 0, t2: 0 };
+    const qty = parseFloat(saved[targetField]) || 0;
+    if (qty > 0) {
+      const needOp = (ct > 0 && effMinPer100 > 0) ? (qty * ct) / effMinPer100 : 0;
+      activeItems.push({
+        project: r['Project'],
+        fg: fg,
+        ct: ct,
+        origQty: qty,
+        needOp: needOp
+      });
+    }
+  });
+
+  // Ưu tiên chạy dứt điểm các mã có sản lượng Target lớn trước
+  activeItems.sort((a, b) => b.origQty - a.origQty);
+
+  let remOp = availOp;
+  let totalNeedOp = 0;
+
+  const planList = activeItems.map(item => {
+    totalNeedOp += item.needOp;
+    if (item.needOp <= 0) {
+      return { ...item, allocOp: 0, sugQty: item.origQty, shortQty: 0, status: 'RUN_FULL' };
+    }
+    if (remOp >= item.needOp - 0.01) {
+      remOp = Math.max(0, remOp - item.needOp);
+      return { ...item, allocOp: item.needOp, sugQty: item.origQty, shortQty: 0, status: 'RUN_FULL' };
+    } else if (remOp >= 0.2) {
+      const ratio = remOp / item.needOp;
+      const sugQty = Math.floor(item.origQty * ratio);
+      const usedOp = remOp;
+      remOp = 0;
+      return { ...item, allocOp: usedOp, sugQty: sugQty, shortQty: item.origQty - sugQty, status: 'PARTIAL' };
+    } else {
+      return { ...item, allocOp: 0, sugQty: 0, shortQty: item.origQty, status: 'HOLD' };
+    }
+  });
+
+  return { availOp, totalNeedOp, remOp, planList };
+}
+
+function renderShiftAllocationColumn(dateIso, areaName, shiftKey, title, badgeCls) {
+  const res = computeSmartAllocationForShift(dateIso, areaName, shiftKey);
+  const isShort = res.totalNeedOp > res.availOp + 0.05;
+
+  if (res.planList.length === 0) {
+    return '<div class="shift-col-box">' +
+      '<div class="shift-col-header"><span class="badge-shift-pill ' + badgeCls + '">' + title + '</span><span style="font-size:12px; color:var(--text-sub);">Chưa có Target</span></div>' +
+      '<div style="padding:16px; text-align:center; color:var(--text-sub); font-size:13px;">Không có mã hàng nào lên kế hoạch trong ca này.</div>' +
+    '</div>';
+  }
+
+  const rowsHtml = res.planList.map(item => {
+    let badgeHtml = '';
+    let qtyHtml = '';
+    if (item.status === 'RUN_FULL') {
+      badgeHtml = '<span class="loss-pill pill-green">✔ Chạy đủ 100%</span>';
+      qtyHtml = '<b>' + item.origQty.toLocaleString() + '</b> pcs';
+    } else if (item.status === 'PARTIAL') {
+      badgeHtml = '<span class="loss-pill pill-orange">⚠️ Chạy phần còn lại (Hụt -' + item.shortQty.toLocaleString() + ')</span>';
+      qtyHtml = '<b style="color:#f97316;">' + item.sugQty.toLocaleString() + '</b> / ' + item.origQty.toLocaleString() + ' pcs';
+    } else {
+      badgeHtml = '<span class="loss-pill pill-red">⏸ Tạm hoãn / Dời ca (Hụt -' + item.shortQty.toLocaleString() + ')</span>';
+      qtyHtml = '<b style="color:#f43f5e;">0</b> / ' + item.origQty.toLocaleString() + ' pcs';
+    }
+
+    return '<tr>' +
+      '<td><b>' + item.fg + '</b><br><small style="color:var(--text-sub);">' + item.project + '</small></td>' +
+      '<td class="num">' + item.allocOp.toFixed(2) + ' / ' + item.needOp.toFixed(2) + ' OP</td>' +
+      '<td class="num">' + qtyHtml + '</td>' +
+      '<td>' + badgeHtml + '</td>' +
+    '</tr>';
+  }).join('');
+
+  const applyBtn = isShort
+    ? '<button type="button" class="pill-btn active" style="padding:5px 12px; font-size:12px;" onclick="applySmartAllocation(\'' + dateIso + '\', \'' + areaName.replace(/'/g, "\\'") + '\', \'' + shiftKey + '\')">⚡ Áp dụng Target gợi ý cho ' + (shiftKey === 'S1' ? 'Ca 1' : 'Ca 2') + '</button>'
+    : '<span class="loss-pill pill-green">Đủ 100% nhân lực cho tất cả mã</span>';
+
+  return '<div class="shift-col-box">' +
+    '<div class="shift-col-header">' +
+      '<span class="badge-shift-pill ' + badgeCls + '">' + title + ' (Có ' + res.availOp + ' / Cần ' + res.totalNeedOp.toFixed(2) + ' OP)</span>' +
+      applyBtn +
+    '</div>' +
+    '<div class="table-wrapper">' +
+      '<table class="pro-alert-table">' +
+        '<thead><tr><th>Mã Hàng</th><th class="num">Cấp OP / Cần</th><th class="num">Sản Lượng Gợi Ý</th><th>Trạng Thái Điều Độ</th></tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>' +
+    '</div>' +
+  '</div>';
+}
+
+function openSmartAllocationPopup(areaOverride) {
+  const dateIso = document.getElementById('planDate').value || todayStr;
+  const areas = getAreas();
+  let areaName = areaOverride || currentTargetArea;
+
+  if (!areaOverride) {
+    const curS1 = computeSmartAllocationForShift(dateIso, areaName, 'S1');
+    const curS2 = computeSmartAllocationForShift(dateIso, areaName, 'S2');
+    const curIsShort = (curS1.totalNeedOp > curS1.availOp + 0.05) || (curS2.totalNeedOp > curS2.availOp + 0.05);
+    if (!curIsShort) {
+      const shortArea = areas.find(a => {
+        const s1 = computeSmartAllocationForShift(dateIso, a, 'S1');
+        const s2 = computeSmartAllocationForShift(dateIso, a, 'S2');
+        return (s1.totalNeedOp > s1.availOp + 0.05) || (s2.totalNeedOp > s2.availOp + 0.05);
+      });
+      if (shortArea) areaName = shortArea;
+    }
+  }
+
+  const modalBox = document.querySelector('#reasonModal .modal-box');
+  if (modalBox) modalBox.classList.add('wide-modal');
+
+  const areaSelectHtml = '<select class="pill-select" onchange="openSmartAllocationPopup(this.value)">' +
+    areas.map(a => {
+      const s1 = computeSmartAllocationForShift(dateIso, a, 'S1');
+      const s2 = computeSmartAllocationForShift(dateIso, a, 'S2');
+      const isShort = (s1.totalNeedOp > s1.availOp + 0.05) || (s2.totalNeedOp > s2.availOp + 0.05);
+      return '<option value="' + a + '"' + (a === areaName ? ' selected' : '') + '>' + (isShort ? '⚠️ ' : '✔ ') + a + '</option>';
+    }).join('') +
+  '</select>';
+
+  document.getElementById('reasonModalTitle').innerText = '💡 GỢI Ý PHÂN BỔ MÃ CHẠY ƯU TIÊN KHI THIẾU OP (' + dateIso + ')';
+  document.getElementById('reasonModalBody').innerHTML =
+    '<div class="summary-strip" style="margin-bottom:12px; align-items:center;">' +
+      '<div style="flex:1;">🎯 <b>Nguyên tắc:</b> Cấp đủ 100% OP để chạy dứt điểm các mã ưu tiên, chỉ khoanh vùng thiếu ở 1–2 mã cuối thay vì dàn trải.</div>' +
+      '<div style="display:flex; align-items:center; gap:8px;"><b>Chọn Line:</b> ' + areaSelectHtml + '</div>' +
+    '</div>' +
+    '<div class="shift-split-grid">' +
+      renderShiftAllocationColumn(dateIso, areaName, 'S1', '☀️ CA 1', 'badge-s1') +
+      renderShiftAllocationColumn(dateIso, areaName, 'S2', '🌙 CA 2', 'badge-s2') +
+    '</div>' +
+    '<div class="filter-controls" style="justify-content:center; margin-top:16px;">' +
+      '<button type="button" class="pill-reset-btn" onclick="closeReasonModal()">Đóng cửa sổ</button>' +
+    '</div>';
+
+  document.getElementById('reasonModal').classList.add('open');
+}
+
+function applySmartAllocation(dateIso, areaName, shiftKey) {
+  const res = computeSmartAllocationForShift(dateIso, areaName, shiftKey);
+  const targetField = shiftKey === 'S1' ? 't1' : 't2';
+  const shiftLabel = shiftKey === 'S1' ? 'Ca 1' : 'Ca 2';
+
+  if (!confirm('Hệ thống sẽ điều chỉnh lại Target ' + shiftLabel + ' của khu vực ' + areaName + ' theo số OP hiện có (các mã bị tạm hoãn sẽ tự động ghi chú lý do "Thiếu nhân lực (OP)"). Tiếp tục?')) return;
+
+  res.planList.forEach(item => {
+    const key = dateIso + '_' + areaName + '_' + item.fg;
+    if (!shiftData[key]) shiftData[key] = { t1: 0, o1: 0, t2: 0, o2: 0 };
+    shiftData[key][targetField] = item.sugQty;
+
+    if (item.shortQty > 0) {
+      shiftData[key].reasonCat = 'Thiếu nhân lực (OP)';
+      shiftData[key].reasonDetail = 'Thiếu OP ' + shiftLabel + ', ưu tiên dồn người chạy dứt điểm mã khác. Hụt ' + item.shortQty.toLocaleString() + ' pcs (' + item.fg + ').';
+      shiftData[key].reasonAction = 'Chuyển ' + item.shortQty.toLocaleString() + ' pcs sang ca sau hoặc bố trí tăng ca bù.';
+    }
+  });
+
+  localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData));
+  openSmartAllocationPopup(areaName);
+  renderTargetTable();
+  renderDashboard();
+  renderResults();
+  scheduleCloudSave();
+  setStatus('Đã áp dụng phân bổ mã ưu tiên cho ' + areaName + ' (' + shiftLabel + ')');
+}
+// ==================== [HẾT KHUNG JS 21] ====================
