@@ -1226,3 +1226,111 @@ body.dark-mode .move-action-card {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
 }
 /* ==================== [HẾT KHUNG CSS 8/8] ==================== */
+/* =====================================================================
+   [CỤM CSS MÀU CỘT NHẬP LIỆU & KHÓA CHỐT SỔ TRUY VẾT]
+   ===================================================================== */
+/* Cột Target Ngày: Xanh dương nhạt */
+.tbl-input.in-day-target {
+  background: rgba(3, 129, 254, 0.12) !important;
+  border: 1.5px solid rgba(3, 129, 254, 0.45) !important;
+  color: #0369a1 !important;
+}
+
+/* Cột Target Ca 1 & Ca 2: Vàng hổ phách nhạt */
+.tbl-input.in-t1,
+.tbl-input.in-t2 {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border: 1.5px solid rgba(245, 158, 11, 0.45) !important;
+  color: #b45309 !important;
+}
+
+/* Cột Output Ca 1 & Ca 2: Xanh ngọc nhạt */
+.tbl-input.in-o1,
+.tbl-input.in-o2 {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1.5px solid rgba(16, 185, 129, 0.45) !important;
+  color: #047857 !important;
+}
+
+/* Dark Mode màu cột nhập liệu */
+body.dark-mode .tbl-input.in-day-target {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.5) !important;
+  color: #7dd3fc !important;
+}
+body.dark-mode .tbl-input.in-t1,
+body.dark-mode .tbl-input.in-t2 {
+  background: rgba(251, 191, 36, 0.15) !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+  color: #fde68a !important;
+}
+body.dark-mode .tbl-input.in-o1,
+body.dark-mode .tbl-input.in-o2 {
+  background: rgba(52, 211, 153, 0.16) !important;
+  border-color: rgba(52, 211, 153, 0.5) !important;
+  color: #6ee7b7 !important;
+}
+
+/* Trạng thái khi đã chốt sổ (Khóa ô nhập liệu) */
+.tbl-input:disabled {
+  opacity: 0.65 !important;
+  cursor: not-allowed !important;
+  background: rgba(148, 163, 184, 0.15) !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+  color: var(--text-sub) !important;
+}
+/* ==================== [HẾT CỤM CSS MÀU CỘT NHẬP LIỆU] ==================== */
+/* =====================================================================
+   [KHUNG CSS 9/9] CỐ ĐỊNH TIÊU ĐỀ & KHUNG CUỘN BẢNG NHẬP TARGET/OUTPUT
+   ===================================================================== */
+.sticky-target-controls {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--panel-solid);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.sticky-table-scroll {
+  max-height: calc(100vh - 320px);
+  min-height: 360px;
+  overflow-y: auto;
+  overflow-x: auto;
+  position: relative;
+}
+
+.sticky-table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
+}
+
+.sticky-table-scroll tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: #dbeafe !important;
+  color: #0f172a !important;
+  box-shadow: 0 -2px 6px rgba(15, 23, 42, 0.08);
+}
+
+/* Hỗ trợ Dark Mode cho tiêu đề bảng cố định */
+body.dark-mode .sticky-target-controls {
+  background: #0f141c;
+}
+
+body.dark-mode .sticky-table-scroll thead th {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+body.dark-mode .sticky-table-scroll tfoot td {
+  background: #172554 !important;
+  color: #f8fafc !important;
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.6);
+}
