@@ -1281,63 +1281,82 @@ body.dark-mode .tbl-input.in-o2 {
 }
 /* ==================== [HẾT CỤM CSS MÀU CỘT NHẬP LIỆU] ==================== */
 /* =====================================================================
-   [KHUNG CSS 9/9] CỐ ĐỊNH TIÊU ĐỀ & KHUNG CUỘN BẢNG NHẬP TARGET/OUTPUT
+   [KHUNG CSS 9/9] KHÓA CỨNG TIÊU ĐỀ BẢNG & CUỘN NỘI DUNG BÊN TRONG
    ===================================================================== */
 .sticky-target-controls {
   position: sticky;
   top: 0;
-  z-index: 30;
+  z-index: 40;
   background: var(--panel-solid, #ffffff);
   padding-bottom: 10px;
   border-bottom: 1px solid var(--glass-border, rgba(148, 163, 184, 0.25));
 }
 
+/* Khung chứa bảng có chiều cao cố định để tạo thanh cuộn bên trong */
 .table-wrapper.sticky-table-scroll {
   display: block !important;
-  height: calc(100vh - 340px) !important;
-  max-height: 540px !important;
-  min-height: 300px !important;
-  overflow-y: auto !important;
-  overflow-x: auto !important;
+  height: 520px !important;          /* Cố định chiều cao vùng dữ liệu */
+  max-height: 62vh !important;       /* Tự co giãn theo màn hình lớn/nhỏ */
+  overflow-y: auto !important;       /* Bật cuộn dọc bên trong */
+  overflow-x: auto !important;       /* Bật cuộn ngang nếu màn hình hẹp */
   position: relative !important;
+  border: 1px solid var(--glass-border, #cbd5e1);
+  border-radius: 12px;
 }
 
-.sticky-table-scroll table {
-  border-collapse: separate;
-  border-spacing: 0;
+.table-wrapper.sticky-table-scroll table {
+  width: 100%;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
 }
 
-.sticky-table-scroll thead th {
+/* Ghim chặt dòng tiêu đề trên cùng */
+.table-wrapper.sticky-table-scroll thead {
   position: sticky !important;
   top: 0 !important;
-  z-index: 20 !important;
+  z-index: 30 !important;
+}
+
+.table-wrapper.sticky-table-scroll thead th {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 30 !important;
   background: #e2e8f0 !important;
   color: #0f172a !important;
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.08);
+  border-bottom: 2px solid #94a3b8 !important;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.12);
 }
 
-.sticky-table-scroll tfoot td {
+/* Ghim chặt dòng tổng cộng dưới cùng */
+.table-wrapper.sticky-table-scroll tfoot {
   position: sticky !important;
   bottom: 0 !important;
-  z-index: 20 !important;
-  background: #dbeafe !important;
-  color: #0f172a !important;
-  box-shadow: 0 -2px 6px rgba(15, 23, 42, 0.08);
+  z-index: 30 !important;
 }
 
-/* Hỗ trợ Dark Mode */
+.table-wrapper.sticky-table-scroll tfoot td {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 30 !important;
+  background: #dbeafe !important;
+  color: #0f172a !important;
+  border-top: 2px solid #93c5fd !important;
+  box-shadow: 0 -2px 5px rgba(15, 23, 42, 0.12);
+}
+
+/* Giao diện Dark Mode */
 body.dark-mode .sticky-target-controls {
   background: #0f141c;
 }
 
-body.dark-mode .sticky-table-scroll thead th {
+body.dark-mode .table-wrapper.sticky-table-scroll thead th {
   background: #1e293b !important;
   color: #f8fafc !important;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  border-bottom: 2px solid #475569 !important;
 }
 
-body.dark-mode .sticky-table-scroll tfoot td {
+body.dark-mode .table-wrapper.sticky-table-scroll tfoot td {
   background: #172554 !important;
   color: #f8fafc !important;
-  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.6);
+  border-top: 2px solid #3b82f6 !important;
 }
