@@ -1,6 +1,6 @@
 // [KHUNG 1/20] CẤU HÌNH HỆ THỐNG & CSS DROP LIST NỔI LÊN TRÊN MỌI PANEL
 // =====================================================================
-const DEFAULT_GAS_URL ="https://script.google.com/macros/s/AKfycbxY8177_sYYYjHMSNPpDZpVgCE46C8CovcMHoJUVnFeABsjJjN6-sDHwe6Dgiw_S_zC/exec";
+const DEFAULT_GAS_URL ="https://script.google.com/macros/s/AKfycbw7HSS7nb6evIYvEJIcTVpDzXyH1bvikkQKmiAdt3K2bIa60vaOm_sikMOj7juU-i2d/exec";
 
 const ADMIN_PASS = "1234";
 
@@ -2435,3 +2435,295 @@ async function clearTestTargetOutputData(scope) {
   await syncAllDataToCloud();
   alert("✅ Đã xóa sạch dữ liệu Target & Output cũ và đồng bộ lên Google Sheet thành công!");
 }
+/* =====================================================================
+   [KHUNG JS 24] ĐỒNG BỘ HIỆU SUẤT (%) & PHÚT/CA LÊN GOOGLE SHEET
+   ===================================================================== */
+(function syncGlobalParamsWithCloud() {
+  const workEl = document.getElementById('workMinutes');
+  const effEl = document.getElementById('efficiency');
+
+  // 1. Khôi phục thông số đã lưu từ Cloud/Local khi mở trang
+  const savedParams = JSON.parse(localStorage.getItem('factory_global_params_v1') || 'null');
+  if (savedParams) {
+    if (workEl && savedParams.workMinutes) workEl.value = savedParams.workMinutes;
+    if (effEl && savedParams.efficiency) effEl.value = savedParams.efficiency;
+  }
+
+  // 2. Lưu và đẩy lên Cloud mỗi khi người dùng thay đổi Phút/ca hoặc Hiệu suất %
+  function onParamChange() {
+    const payload = {
+      workMinutes: workEl ? Number(workEl.value) || 620 : 620,
+      efficiency: effEl ? Number(effEl.value) || 90 : 90
+    };
+    localStorage.setItem('factory_global_params_v1', JSON.stringify(payload));
+    if (typeof scheduleCloudSave === 'function') scheduleCloudSave();
+  }
+
+  if (workEl) workEl.addEventListener('change', onParamChange);
+  if (effEl) effEl.addEventListener('change', onParamChange);
+})();
+/* =====================================================================
+   [KHUNG JS BỔ SUNG 1/2] ĐỒNG BỘ PARAMS QUA GOOGLE SHEET & KHÓA THEO SỔ
+   ===================================================================== */
+(function initGlobalParamsAndLockSync() {
+  function getCurrentGlobalParams() {
+    const workEl = document.getElementById('workMinutes');
+    const effEl = document.getElementById('efficiency');
+    return {
+      workMinutes: workEl ? (Number(workEl.value) || 620) : 620,
+      efficiency: effEl ? (Number(effEl.value) || 90) : 90
+    };
+  }
+
+  function applyGlobalParamsToUI(params) {
+    if (!params) return;
+    const workEl = document.getElementById('workMinutes');
+    const effEl = document.getElementById('efficiency');
+    let changed = false;
+
+    if (workEl && params.workMinutes && Number(workEl.value) !== Number(params.workMinutes)) {
+      workEl.value = params.workMinutes;
+      changed = true;
+    }
+    if (effEl && params.efficiency && Number(effEl.value) !== Number(params.efficiency)) {
+      effEl.value = params.efficiency;
+      changed = true;
+    }
+
+    localStorage.setItem('factory_global_params_v1', JSON.stringify(getCurrentGlobalParams()));
+
+    if (changed && typeof recalculateCurrentArea === 'function') {
+      recalculateCurrentArea();
+    }
+  }
+
+  // 1. Khôi phục từ bộ nhớ đệm ngay khi mở trang
+  const cached = JSON.parse(localStorage.getItem('factory_global_params_v1') || 'null');
+  if (cached) applyGlobalParamsToUI(cached);
+
+  // 2. Gắn globalParams vào gói dữ liệu gửi lên Google Sheet
+  if (typeof buildCloudPayload === 'function') {
+    const _origBuildCloudPayload = buildCloudPayload;
+    buildCloudPayload = function() {
+      const payload = _origBuildCloudPayload.apply(this, arguments) || {};
+      payload.globalParams = getCurrentGlobalParams();
+      return payload;
+    };
+  }
+
+  // 3. Đọc globalParams khi tải dữ liệu từ Google Sheet về máy khác
+  if (typeof applyCloudPayload === 'function') {
+    const _origApplyCloudPayload = applyCloudPayload;
+    applyCloudPayload = function(payload) {
+      const res = _origApplyCloudPayload.apply(this, arguments);
+      if (payload && payload.globalParams) {
+        applyGlobalParamsToUI(payload.globalParams);
+      }
+      return res;
+    };
+  }
+
+  // 4. Lưu & kích hoạt đồng bộ khi đổi Phút/ca hoặc Hiệu suất %
+  ['workMinutes', 'efficiency'].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('change', function() {
+        localStorage.setItem('factory_global_params_v1', JSON.stringify(getCurrentGlobalParams()));
+        if (typeof scheduleCloudSave === 'function') scheduleCloudSave();
+      });
+    }
+  });
+
+  // 5. Tự động khóa/mở khóa 2 ô Phút/ca và Hiệu suất % đồng bộ với trạng thái chốt sổ ngày
+  if (typeof renderTargetTable === 'function') {
+    const _origRenderTargetTable = renderTargetTable;
+    renderTargetTable = function() {
+      _origRenderTargetTable.apply(this, arguments);
+      const dateIso = (document.getElementById('planDate') && document.getElementById('planDate').value) || '';
+      const isLocked = typeof dayLocks !== 'undefined' && !!dayLocks[dateIso];
+      const workEl = document.getElementById('workMinutes');
+      const effEl = document.getElementById('efficiency');
+      if (workEl) workEl.disabled = isLocked;
+      if (effEl) effEl.disabled = isLocked;
+    };
+  }
+})();
+/* ==================== [HẾT KHUNG JS BỔ SUNG 1/2] ==================== */
+/* =====================================================================
+   [KHUNG JS BỔ SUNG 2/2] LOGIC CHỐT CA PARETO & DỌN DỮ LIỆU TEST
+   ===================================================================== */
+function getShiftCompletionStatus(dateIso) {
+  const now = new Date();
+  const todayIso = now.getFullYear() + '-' +
+    String(now.getMonth() + 1).padStart(2, '0') + '-' +
+    String(now.getDate()).padStart(2, '0');
+
+  if (dateIso < todayIso) return { s1Ended: true, s2Ended: true };
+  if (dateIso > todayIso) return { s1Ended: false, s2Ended: false };
+
+  const s1EndTime = new Date(dateIso + 'T18:00:00');
+  const s2EndTime = new Date(dateIso + 'T06:00:00');
+  s2EndTime.setDate(s2EndTime.getDate() + 1);
+
+  return {
+    s1Ended: now >= s1EndTime,
+    s2Ended: now >= s2EndTime
+  };
+}
+
+function renderParetoChart(dateIso, areaFilter) {
+  const container = document.getElementById('paretoChartContainer') || document.getElementById('paretoList');
+  const badge = document.getElementById('paretoTotalBadge') || document.getElementById('paretoLossBadge');
+  if (!container) return;
+
+  const status = getShiftCompletionStatus(dateIso);
+  const lossByCat = {};
+  let totalLoss = 0;
+  let hasAnyEvaluatedShift = false;
+
+  Object.keys(ctData || {}).forEach(area => {
+    if (areaFilter && areaFilter !== 'ALL' && area !== areaFilter) return;
+    (ctData[area] || []).forEach(item => {
+      const key = dateIso + '_' + area + '_' + item.fg;
+      const sv = shiftData[key];
+      if (!sv) return;
+
+      const t1 = Number(sv.t1) || 0;
+      const o1 = Number(sv.o1) || 0;
+      const t2 = Number(sv.t2) || 0;
+      const o2 = Number(sv.o2) || 0;
+      let itemLoss = 0;
+
+      if (t1 > 0 && (o1 > 0 || status.s1Ended)) {
+        hasAnyEvaluatedShift = true;
+        if (o1 < t1) itemLoss += (t1 - o1);
+      }
+      if (t2 > 0 && (o2 > 0 || status.s2Ended)) {
+        hasAnyEvaluatedShift = true;
+        if (o2 < t2) itemLoss += (t2 - o2);
+      }
+
+      if (itemLoss > 0) {
+        const cat = (sv.reasonCat && sv.reasonCat.trim()) ? sv.reasonCat.trim() : 'Chưa phân loại nguyên nhân';
+        lossByCat[cat] = (lossByCat[cat] || 0) + itemLoss;
+        totalLoss += itemLoss;
+      }
+    });
+  });
+
+  if (!hasAnyEvaluatedShift) {
+    if (badge) {
+      badge.className = 'loss-pill pill-teal';
+      badge.innerText = '⏳ Chờ chốt Output cuối ca';
+    }
+    container.innerHTML =
+      '<div style="padding:20px; text-align:center; color:var(--text-sub); font-size:13px; background:var(--subcard-bg); border-radius:12px;">' +
+        '⏳ <b>Đang trong ca sản xuất — Chờ nhập Output cuối ca</b><br>' +
+        '<span style="font-size:12px;">Biểu đồ chỉ tổng hợp hụt sản lượng sau <b>18:00</b> (Ca 1) & <b>06:00 sáng hôm sau</b> (Ca 2) hoặc khi đã có Output thực tế.</span>' +
+      '</div>';
+    return;
+  }
+
+  if (totalLoss === 0) {
+    if (badge) {
+      badge.className = 'loss-pill pill-teal';
+      badge.innerText = '✅ Đạt 100% (Không hụt)';
+    }
+    container.innerHTML =
+      '<div style="padding:20px; text-align:center; color:#10b981; font-weight:700; font-size:13px; background:var(--subcard-bg); border-radius:12px;">' +
+        '🎉 Các ca đã chốt đều đạt 100% kế hoạch, không phát sinh hụt sản lượng!' +
+      '</div>';
+    return;
+  }
+
+  if (badge) {
+    badge.className = 'loss-pill pill-red';
+    badge.innerText = 'Tổng hụt: ' + totalLoss.toLocaleString('en-US') + ' pcs';
+  }
+
+  const sorted = Object.entries(lossByCat).sort((a, b) => b[1] - a[1]);
+  let cumPct = 0;
+  let html = '';
+
+  sorted.forEach(([cat, qty]) => {
+    const pct = (qty / totalLoss) * 100;
+    cumPct = Math.min(100, cumPct + pct);
+    html +=
+      '<div style="margin-bottom:14px;">' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; font-size:13px; margin-bottom:6px;">' +
+          '<span style="font-weight:700;">' + cat + '</span>' +
+          '<span style="font-weight:800; color:#f43f5e;">-' + qty.toLocaleString('en-US') + ' pcs ' +
+            '<span style="color:var(--text-sub); font-weight:600;">(' + pct.toFixed(1) + '% | Lũy kế: ' + Math.round(cumPct) + '%)</span>' +
+          '</span>' +
+        '</div>' +
+        '<div style="width:100%; height:10px; background:rgba(148,163,184,0.2); border-radius:999px; overflow:hidden;">' +
+          '<div style="width:' + pct.toFixed(1) + '%; height:100%; background:linear-gradient(90deg, #f97316, #f43f5e); border-radius:999px;"></div>' +
+        '</div>' +
+      '</div>';
+  });
+
+  container.innerHTML = html;
+}
+
+if (typeof renderDashboard === 'function') {
+  const _origRenderDashboard = renderDashboard;
+  renderDashboard = function() {
+    _origRenderDashboard.apply(this, arguments);
+    const dateIso = (document.getElementById('dashDate') && document.getElementById('dashDate').value) ||
+                    (document.getElementById('planDate') && document.getElementById('planDate').value) ||
+                    new Date().toISOString().slice(0, 10);
+    const areaFilter = (document.getElementById('dashAreaFilter') && document.getElementById('dashAreaFilter').value) || 'ALL';
+    renderParetoChart(dateIso, areaFilter);
+  };
+}
+
+function clearTestTargetOutputData(scope) {
+  const pwd = prompt('Nhập mật khẩu Admin để xác nhận xóa dữ liệu (mặc định: admin123):');
+  if (pwd === null) return;
+  const validPwd = (typeof ADMIN_PASSWORD !== 'undefined') ? ADMIN_PASSWORD : 'admin123';
+  if (pwd !== validPwd) {
+    alert('❌ Sai mật khẩu Admin!');
+    return;
+  }
+
+  const targetDate = (document.getElementById('planDate') && document.getElementById('planDate').value) || '';
+
+  if (scope === 'DAY') {
+    if (!targetDate) return;
+    if (!confirm('Xóa toàn bộ Target, Output, điều chuyển và khóa sổ của ngày ' + targetDate + '?')) return;
+
+    Object.keys(shiftData || {}).forEach(k => {
+      if (k.startsWith(targetDate + '_')) delete shiftData[k];
+    });
+    Object.keys(dailyOp || {}).forEach(k => {
+      if (k.startsWith(targetDate + '_')) delete dailyOp[k];
+    });
+    if (typeof dayLocks !== 'undefined') delete dayLocks[targetDate];
+    if (Array.isArray(transferLogs)) {
+      transferLogs = transferLogs.filter(log => log.date !== targetDate);
+    }
+  } else {
+    if (!confirm('⚠️ CẢNH BÁO: Xóa TOÀN BỘ dữ liệu Target, Output và lịch sử điều chuyển của TẤT CẢ các ngày?\n(Danh mục CT và Nhân sự định biên chuẩn vẫn được giữ nguyên)')) return;
+
+    shiftData = {};
+    dailyOp = {};
+    transferLogs = [];
+    if (typeof dayLocks !== 'undefined') dayLocks = {};
+  }
+
+  localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData));
+  localStorage.setItem('factory_daily_op_v2', JSON.stringify(dailyOp));
+  localStorage.setItem('factory_transfer_logs_v2', JSON.stringify(transferLogs));
+  if (typeof dayLocks !== 'undefined') {
+    localStorage.setItem('factory_day_locks_v2', JSON.stringify(dayLocks));
+  }
+
+  if (typeof renderTargetTable === 'function') renderTargetTable();
+  if (typeof renderDashboard === 'function') renderDashboard();
+  if (typeof renderResults === 'function') renderResults();
+  if (typeof renderWeeklyView === 'function') renderWeeklyView();
+  if (typeof scheduleCloudSave === 'function') scheduleCloudSave();
+
+  alert('✅ Đã dọn sạch dữ liệu thành công và đồng bộ lên Google Sheet!');
+}
+/* ==================== [HẾT KHUNG JS BỔ SUNG 2/2] ==================== */
