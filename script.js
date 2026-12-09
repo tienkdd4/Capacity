@@ -1,4 +1,3 @@
-// =====================================================================
 // [KHUNG 1/20] CẤU HÌNH HỆ THỐNG & CSS DROP LIST NỔI LÊN TRÊN MỌI PANEL
 // =====================================================================
 const DEFAULT_GAS_URL ="https://script.google.com/macros/s/AKfycbxY8177_sYYYjHMSNPpDZpVgCE46C8CovcMHoJUVnFeABsjJjN6-sDHwe6Dgiw_S_zC/exec";
@@ -126,9 +125,14 @@ function onPeriodModeChange() {
 }
 
 function getAreas() {
+  const ignoredSheets = [
+    'NhanSu_MacDinh', 'DanhMuc_CT', 'BaoCao_SanLuong',
+    'LichSu_DieuChuyen', '_SYSTEM_JSON_DATA_'
+  ];
   const dbKeys = Object.keys(db);
   const staffKeys = Object.keys(baseOpStaff);
-  const combined = Array.from(new Set([...dbKeys, ...staffKeys]));
+  const combined = Array.from(new Set([...dbKeys, ...staffKeys]))
+    .filter(k => k && !ignoredSheets.includes(k.trim()));
   return combined.length > 0 ? combined : DEFAULT_AREAS;
 }
 
@@ -164,6 +168,8 @@ window.addEventListener('scroll', function(e) {
   if (e.target && e.target.classList && e.target.classList.contains('multi-proj-menu')) return;
   document.querySelectorAll('.multi-proj-menu.open').forEach(m => m.classList.remove('open'));
 }, true);
+// ==================== [HẾT KHUNG JS 3/20] ====================
+
 // =====================================================================
 // [KHUNG 4/20] CHỌN PROJECT & TỰ ĐỘNG GỢI Ý MÃ HÀNG THEO PROJECT ĐANG CHỌN
 // =====================================================================
@@ -658,134 +664,188 @@ function updateShiftCell(fg, field, val, inputEl) {
   scheduleCloudSave();
 }
 // =====================================================================
-// [KHUNG 9/20] POPUP NGUYÊN NHÂN HỤT TARGET & RENDER BẢNG NHẬP LIỆU
+// [KHUNG 9/20] RENDER BẢNG NHẬP TARGET & OUTPUT (CHỐNG GIẬT & CHỐT SỔ)
 // =====================================================================
-function openReasonModal(dateIso, areaName, fgName) {
-  const key = dateIso + '_' + areaName + '_' + fgName;
-  const item = shiftData[key] || { t1: 0, o1: 0, t2: 0, o2: 0 };
-  const totT = (parseFloat(item.t1) || 0) + (parseFloat(item.t2) || 0);
-  const totO = (parseFloat(item.o1) || 0) + (parseFloat(item.o2) || 0);
-  const shortQty = Math.max(0, totT - totO);
+let lockedDatesMap = JSON.parse(localStorage.getItem('factory_locked_dates')) || {};
+let saveAuditLogs = JSON.parse(localStorage.getItem('factory_save_audit_logs')) || [];
+let isUserTyping = false;
+let typingIdleTimer = null;
 
-  activeReasonCtx = { key: key, date: dateIso, area: areaName, fg: fgName };
-  const modalBox = document.querySelector('#reasonModal .modal-box');
-  if (modalBox) modalBox.classList.remove('wide-modal');
-  document.getElementById('reasonModalTitle').innerText = '📝 NGUYÊN NHÂN KHÔNG ĐẠT TARGET (' + fgName + ')';
-
-  const curCat = item.reasonCat || 'Thiếu nhân lực (OP)';
-  const curDetail = item.reasonDetail || '';
-  const curAction = item.reasonAction || '';
-
-  const categories = [
-    'Thiếu nhân lực (OP)',
-    'Hư hỏng máy / Jig / Thiết bị',
-    'Thiếu nguyên vật liệu / Linh kiện',
-    'Lỗi chất lượng / Hàng NG / Rework',
-    'Đổi mã hàng (Changeover) mất thời gian',
-    'Công nhân mới / Thao tác chậm',
-    'Nguyên nhân khác'
-  ];
-
-  document.getElementById('reasonModalBody').innerHTML =
-    '<div class="summary-strip" style="margin-bottom:12px;">' +
-      '<div>📅 Ngày: <b>' + dateIso + '</b> | Khu vực: <b>' + areaName + '</b></div>' +
-      '<div>📉 Target: <b>' + totT.toLocaleString() + '</b> | Output: <b>' + totO.toLocaleString() + '</b> | Hụt: <b class="gap-neg">-' + shortQty.toLocaleString() + ' pcs</b></div>' +
-    '</div>' +
-    '<div class="reason-form-group"><label>1. Phân loại nhóm nguyên nhân chính</label>' +
-      '<select id="modalReasonCat" class="pill-input">' +
-        categories.map(c => '<option value="' + c + '"' + (c === curCat ? ' selected' : '') + '>' + c + '</option>').join('') +
-      '</select></div>' +
-    '<div class="reason-form-group"><label>2. Mô tả chi tiết vấn đề phát sinh</label>' +
-      '<textarea id="modalReasonDetail" class="reason-textarea" placeholder="VD: Máy dập số 2 hỏng cảm biến dừng 45 phút ca 1...">' + curDetail + '</textarea></div>' +
-    '<div class="reason-form-group"><label>3. Hướng xử lý / Kế hoạch chạy bù</label>' +
-      '<textarea id="modalReasonAction" class="reason-textarea" placeholder="VD: Bố trí tăng ca 1.5h ngày mai để bù ' + shortQty + ' pcs...">' + curAction + '</textarea></div>' +
-    '<div class="filter-controls" style="justify-content:flex-end; margin-top:14px;">' +
-      '<button class="pill-reset-btn" onclick="closeReasonModal()">Hủy</button>' +
-      '<button class="pill-btn active" onclick="saveReasonFromModal()">☁️ Lưu Nguyên Nhân Lên Google Sheet</button></div>';
-
-  document.getElementById('reasonModal').classList.add('open');
+function markUserTyping() {
+  isUserTyping = true;
+  clearTimeout(typingIdleTimer);
+  typingIdleTimer = setTimeout(() => { isUserTyping = false; }, 4000);
 }
 
-function closeReasonModal() {
-  document.getElementById('reasonModal').classList.remove('open');
-  activeReasonCtx = null;
+function isDateLocked(dateIso) {
+  return !!lockedDatesMap[dateIso];
 }
 
-function saveReasonFromModal() {
-  if (!activeReasonCtx) return;
-  const key = activeReasonCtx.key;
-  if (!shiftData[key]) shiftData[key] = { t1: 0, o1: 0, t2: 0, o2: 0 };
+function updateTargetLockUI(dateIso) {
+  const badge = document.getElementById('targetLockBadge');
+  if (!badge) return;
+  const locked = isDateLocked(dateIso);
+  if (locked) {
+    badge.className = 'lock-badge locked';
+    badge.innerText = '🔒 Đã chốt sổ (' + lockedDatesMap[dateIso].time + ') — Bấm mở khóa để sửa';
+  } else {
+    badge.className = 'lock-badge unlocked';
+    badge.innerText = '🔓 Đang mở nhập liệu (Bấm Lưu Sheet để chốt sổ)';
+  }
+}
 
-  shiftData[key].reasonCat = document.getElementById('modalReasonCat').value;
-  shiftData[key].reasonDetail = document.getElementById('modalReasonDetail').value.trim();
-  shiftData[key].reasonAction = document.getElementById('modalReasonAction').value.trim();
-  shiftData[key].reasonUpdatedAt = new Date().toLocaleString('vi-VN');
+function toggleTargetDayLock() {
+  const dateIso = document.getElementById('planDate').value;
+  if (!isDateLocked(dateIso)) {
+    alert('Dữ liệu ngày ' + dateIso + ' đang mở. Khi nhập xong bạn hãy bấm nút "☁️ Lưu Sheet & Chốt Sổ" để khóa bảo vệ.');
+    return;
+  }
 
-  localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData));
-  closeReasonModal();
+  const pass = prompt('Dữ liệu ngày ' + dateIso + ' đã chốt sổ!\nNhập mật khẩu Admin để mở khóa chỉnh sửa (Mặc định: 1234):');
+  if (pass === null) return;
+  if (pass !== ADMIN_PASS) {
+    alert('Sai mật khẩu! Không thể mở khóa chỉnh sửa.');
+    return;
+  }
+
+  const reason = prompt('Nhập lý do mở khóa sửa dữ liệu ngày ' + dateIso + ' (Để lưu lịch sử truy vết):', 'Cập nhật bổ sung sản lượng cuối ca');
+  if (reason === null) return;
+
+  delete lockedDatesMap[dateIso];
+  localStorage.setItem('factory_locked_dates', JSON.stringify(lockedDatesMap));
+
+  saveAuditLogs.unshift({
+    time: new Date().toLocaleString('vi-VN'),
+    date: dateIso,
+    area: currentTargetArea,
+    action: 'MỞ KHÓA SỬA DỮ LIỆU',
+    note: reason || 'Mở khóa chỉnh sửa'
+  });
+  localStorage.setItem('factory_save_audit_logs', JSON.stringify(saveAuditLogs));
+
   renderTargetTable();
-  renderDashboard();
-  renderResults();
-  syncAllDataToCloud();
+  scheduleCloudSave();
+  setStatus('Đã mở khóa ngày ' + dateIso + ' & ghi nhận lịch sử truy vết');
 }
 
 function renderTargetTable() {
   const tabsEl = document.getElementById('targetAreaTabs');
   if (!tabsEl) return;
+
   const areas = getAreas();
   if (!areas.includes(currentTargetArea)) currentTargetArea = areas[0];
+
   tabsEl.innerHTML = areas.map(a => {
     const safeA = a.replace(/'/g, "\\'");
     return '<div class="tab ' + (a === currentTargetArea ? 'active' : '') + '" onclick="currentTargetArea=\'' + safeA + '\';renderTargetTable()">' + a + '</div>';
   }).join('');
 
   renderProjMultiDropdown('target', 'targetProjDrop', 'targetProjLabel', currentTargetArea);
-  loadShiftOpInputs();
 
   const date = document.getElementById('planDate').value;
+  updateTargetLockUI(date);
+  const locked = isDateLocked(date);
+  const disAttr = locked ? ' disabled' : '';
+
+  const haveObj = getAreaOpForDate(date, currentTargetArea);
+  document.getElementById('opHaveShift1').value = haveObj.s1;
+  document.getElementById('opHaveShift2').value = haveObj.s2;
+  document.getElementById('opHaveShift1').disabled = locked;
+  document.getElementById('opHaveShift2').disabled = locked;
+
   const rows = db[currentTargetArea] || [];
   const selProjs = Array.isArray(selectedProjsState.target) ? selectedProjsState.target : ['ALL'];
   const fgFilter = (document.getElementById('filterFgInput').value || '').trim().toLowerCase();
-  const tbody = document.getElementById('targetTableBody');
 
   const filtered = rows.filter(r => {
-    const matchProj = selProjs.includes('ALL') || selProjs.includes(String(r['Project']).trim());
-    const matchFg = !fgFilter || String(r['Finish goods']).toLowerCase().includes(fgFilter);
-    return matchProj && matchFg;
+    const mProj = selProjs.includes('ALL') || selProjs.includes(String(r['Project']).trim());
+    const mFg = !fgFilter || String(r['Finish goods']).toLowerCase().includes(fgFilter);
+    return mProj && mFg;
   });
 
+  const tbody = document.getElementById('targetTableBody');
   if (filtered.length === 0) {
     tbody.innerHTML = '<tr><td colspan="15" style="text-align:center; padding:20px;">Không tìm thấy mã hàng phù hợp tại <b>' + currentTargetArea + '</b>.</td></tr>';
-    document.getElementById('targetTableFoot').innerHTML = '';
     recalculateCurrentArea();
     return;
   }
 
+  const safeArea = currentTargetArea.replace(/'/g, "\\'");
   tbody.innerHTML = filtered.map((r, i) => {
-    const fg = String(r['Finish goods']);
-    const ct = parseFloat(r['Cycletime']) || 0;
-    const saved = shiftData[date + '_' + currentTargetArea + '_' + fg] || { t1: '', o1: '', t2: '', o2: '' };
-    const sumDay = (parseFloat(saved.t1) || 0) + (parseFloat(saved.t2) || 0);
-    const safeFg = fg.replace(/'/g, "\\'");
-    const safeArea = currentTargetArea.replace(/'/g, "\\'");
-    const hasNote = !!(saved.reasonDetail || saved.reasonCat);
+    const fg = String(r['Finish goods']), ct = parseFloat(r['Cycletime']) || 0, safeFg = fg.replace(/'/g, "\\'");
+    const saved = shiftData[date + '_' + currentTargetArea + '_' + fg] || { t1: 0, o1: 0, t2: 0, o2: 0 };
+    const dayTarget = (parseFloat(saved.t1) || 0) + (parseFloat(saved.t2) || 0);
+    const hasNote = (saved.reasonCat || saved.reasonDetail) ? '1' : '0';
 
-    return '<tr data-ct="' + ct + '" data-fg="' + fg.replace(/"/g, '&quot;') + '" data-hasnote="' + (hasNote ? '1' : '0') + '">' +
+    return '<tr data-ct="' + ct + '" data-hasnote="' + hasNote + '">' +
       '<td>' + (i + 1) + '</td><td><b>' + r['Project'] + '</b></td><td>' + fg + '</td><td class="num">' + ct + '</td>' +
       '<td class="num cap-cell">0</td><td class="num pph-cell">-</td>' +
-      '<td class="num"><input type="number" class="tbl-input in-tday" style="border-color:var(--accent-teal); font-weight:800;" value="' + (sumDay > 0 ? sumDay : '') + '" placeholder="0" oninput="updateDailyTargetCell(\'' + safeFg + '\', this.value, this)"></td>' +
-      '<td class="num"><input type="number" class="tbl-input in-t1" value="' + (saved.t1 || '') + '" placeholder="0" oninput="updateShiftCell(\'' + safeFg + '\', \'t1\', this.value, this)"></td>' +
-      '<td class="num"><input type="number" class="tbl-input in-o1" value="' + (saved.o1 || '') + '" placeholder="0" oninput="updateShiftCell(\'' + safeFg + '\', \'o1\', this.value, this)"></td>' +
-      '<td class="num op-s1" style="font-weight:700; color:var(--accent-teal);">0.00</td>' +
-      '<td class="num"><input type="number" class="tbl-input in-t2" value="' + (saved.t2 || '') + '" placeholder="0" oninput="updateShiftCell(\'' + safeFg + '\', \'t2\', this.value, this)"></td>' +
-      '<td class="num"><input type="number" class="tbl-input in-o2" value="' + (saved.o2 || '') + '" placeholder="0" oninput="updateShiftCell(\'' + safeFg + '\', \'o2\', this.value, this)"></td>' +
-      '<td class="num op-s2" style="font-weight:700; color:var(--accent-teal);">0.00</td>' +
+      '<td class="num"><input type="number" class="tbl-input in-day-target" data-fg="' + safeFg + '" value="' + (dayTarget || '') + '" placeholder="0"' + disAttr + ' oninput="onDayTargetInput(this)"></td>' +
+      '<td class="num"><input type="number" class="tbl-input in-t1" data-fg="' + safeFg + '" value="' + (saved.t1 || '') + '" placeholder="0"' + disAttr + ' oninput="onShiftCellInput(this)"></td>' +
+      '<td class="num"><input type="number" class="tbl-input in-o1" data-fg="' + safeFg + '" value="' + (saved.o1 || '') + '" placeholder="0"' + disAttr + ' oninput="onShiftCellInput(this)"></td>' +
+      '<td class="num op-s1">0.00</td>' +
+      '<td class="num"><input type="number" class="tbl-input in-t2" data-fg="' + safeFg + '" value="' + (saved.t2 || '') + '" placeholder="0"' + disAttr + ' oninput="onShiftCellInput(this)"></td>' +
+      '<td class="num"><input type="number" class="tbl-input in-o2" data-fg="' + safeFg + '" value="' + (saved.o2 || '') + '" placeholder="0"' + disAttr + ' oninput="onShiftCellInput(this)"></td>' +
+      '<td class="num op-s2">0.00</td>' +
       '<td class="num row-rate">-</td>' +
-      '<td class="row-note-cell" style="text-align:center;" data-area="' + safeArea + '" data-fg="' + safeFg + '">-</td></tr>';
+      '<td class="row-note-cell" data-area="' + safeArea + '" data-fg="' + safeFg + '" style="text-align:center;">-</td></tr>';
   }).join('');
 
   recalculateCurrentArea();
 }
+
+function onDayTargetInput(el) {
+  markUserTyping();
+  const tr = el.closest('tr');
+  const fg = el.getAttribute('data-fg');
+  const dayVal = Math.max(0, Math.round(parseFloat(el.value) || 0));
+
+  const op1 = parseFloat(document.getElementById('opHaveShift1').value) || 0;
+  const op2 = parseFloat(document.getElementById('opHaveShift2').value) || 0;
+  const totOp = op1 + op2;
+  const ratio1 = totOp > 0 ? (op1 / totOp) : 0.5;
+
+  const t1 = Math.round(dayVal * ratio1);
+  const t2 = Math.max(0, dayVal - t1);
+
+  tr.querySelector('.in-t1').value = t1 || '';
+  tr.querySelector('.in-t2').value = t2 || '';
+
+  const date = document.getElementById('planDate').value;
+  const key = date + '_' + currentTargetArea + '_' + fg;
+  const prev = shiftData[key] || {};
+  shiftData[key] = {
+    ...prev,
+    t1: t1,
+    o1: parseFloat(tr.querySelector('.in-o1').value) || 0,
+    t2: t2,
+    o2: parseFloat(tr.querySelector('.in-o2').value) || 0
+  };
+  localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData));
+  recalculateCurrentArea();
+}
+
+function onShiftCellInput(el) {
+  markUserTyping();
+  const tr = el.closest('tr');
+  const fg = el.getAttribute('data-fg');
+  const vt1 = parseFloat(tr.querySelector('.in-t1').value) || 0;
+  const vo1 = parseFloat(tr.querySelector('.in-o1').value) || 0;
+  const vt2 = parseFloat(tr.querySelector('.in-t2').value) || 0;
+  const vo2 = parseFloat(tr.querySelector('.in-o2').value) || 0;
+
+  const dayEl = tr.querySelector('.in-day-target');
+  if (dayEl) dayEl.value = (vt1 + vt2) || '';
+
+  const date = document.getElementById('planDate').value;
+  const key = date + '_' + currentTargetArea + '_' + fg;
+  const prev = shiftData[key] || {};
+  shiftData[key] = { ...prev, t1: vt1, o1: vo1, t2: vt2, o2: vo2 };
+  localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData));
+  recalculateCurrentArea();
+}
+// ==================== [HẾT KHUNG JS 9/20] ====================
+
 // =====================================================================
 // [KHUNG 10/20] TÍNH TOÁN TỔNG OP CẦN (NGÀY), OP TỪNG CA & THẺ KPI
 // =====================================================================
@@ -1280,8 +1340,14 @@ function openKpiDetailPopup(mode) {
   document.getElementById('reasonModal').classList.add('open');
 }
 // =====================================================================
+// =====================================================================
 // [KHUNG 15/20] HÀM HIỂN THỊ DASHBOARD TỔNG QUAN & KẾT NỐI THẺ KPI
 // =====================================================================
+function fmtOp(val) {
+  const num = parseFloat(val) || 0;
+  return Number(num.toFixed(2)).toString();
+}
+
 function renderDashboard() {
   const kpiContainer = document.getElementById('dashKpis');
   if (!kpiContainer) return;
@@ -1315,13 +1381,13 @@ function renderDashboard() {
   const actualRate = stats.grandT > 0 ? (stats.grandO / stats.grandT) * 100 : 0;
   const forecastRate = stats.grandT > 0 ? (stats.grandForecast / stats.grandT) * 100 : 0;
   const loadPct = stats.grandHave > 0 ? (stats.grandNeed / stats.grandHave) * 100 : 0;
-  const gGapTxt = (grandGap >= 0 ? '+' : '') + grandGap.toFixed(2);
+  const gGapTxt = (grandGap > 0 ? '+' : '') + fmtOp(grandGap);
   const grandRag = getRagStatusInfo(stats.grandNeed, stats.grandHave);
 
   kpiContainer.innerHTML =
     buildNeonKpiCard("DỰ BÁO ĐẠT ĐƯỢC", "Kế hoạch: " + stats.grandT.toLocaleString() + " pcs", stats.grandForecast.toLocaleString(), "Khả thi theo OP: " + forecastRate.toFixed(1) + "%", "pill-purple", "val-purple", forecastRate, "#f97316", forecastRate < 95, "openKpiDetailPopup('FORECAST')") +
     buildNeonKpiCard("THỰC TẾ ĐẠT ĐƯỢC", "So với Dự báo: " + (stats.grandO - stats.grandForecast >= 0 ? "+" : "") + (stats.grandO - stats.grandForecast).toLocaleString(), stats.grandO.toLocaleString(), "Tỷ lệ đạt Target: " + actualRate.toFixed(1) + "%", actualRate >= 95 ? "pill-green" : "pill-teal", "val-blue", actualRate, "#2dd4bf", false, "jumpToDetail('results', '')") +
-    buildNeonKpiCard("TẢI NHÂN LỰC (OP CẦN)", "Hiện có: " + stats.grandHave.toFixed(1) + " OP", stats.grandNeed.toFixed(2) + " OP", "Vùng tải: " + grandRag.label, grandRag.pillCls, "val-green", loadPct, loadPct > 100 ? "#f43f5e" : (loadPct >= 85 ? "#10b981" : "#f59e0b"), loadPct > 100, "openKpiDetailPopup('LOAD')") +
+    buildNeonKpiCard("TẢI NHÂN LỰC (OP CẦN)", "Hiện có: " + fmtOp(stats.grandHave) + " OP", fmtOp(stats.grandNeed) + " OP", "Vùng tải: " + grandRag.label, grandRag.pillCls, "val-green", loadPct, loadPct > 100 ? "#f43f5e" : (loadPct >= 85 ? "#10b981" : "#f59e0b"), loadPct > 100, "openKpiDetailPopup('LOAD')") +
     buildNeonKpiCard("CÂN ĐỐI GAP NHÂN LỰC", "Dư (+) / Thiếu (-) toàn xưởng", gGapTxt + " OP", grandGap < 0 ? "Phát hiện thiếu OP" : "Đủ nhân lực đáp ứng", grandGap < 0 ? "pill-red" : "pill-green", grandGap < 0 ? "val-red" : "val-green", Math.min(100, Math.abs(grandGap) * 10), grandGap < 0 ? "#f43f5e" : "#2dd4bf", grandGap < 0, "openTransferPopupModal()");
 
   renderCapacityBottleneckChart(stats.areaStats);
@@ -1339,7 +1405,7 @@ function renderDashboard() {
   const fcastPanel = document.getElementById('forecastGapPanel');
   fcastPanel.className = 'kpi-grid-3';
   fcastPanel.innerHTML =
-    buildNeonKpiCard("1. KẾ HOẠCH (TARGET) VS DỰ BÁO", "Kế hoạch: " + stats.grandT.toLocaleString() + " pcs", stats.grandForecast.toLocaleString() + " pcs", "Đáp ứng: " + stats.grandHave.toFixed(1) + " OP hiện có", "pill-teal", "val-blue", forecastRate, "#2dd4bf", false, "jumpToDetail('input-target', '')") +
+    buildNeonKpiCard("1. KẾ HOẠCH (TARGET) VS DỰ BÁO", "Kế hoạch: " + stats.grandT.toLocaleString() + " pcs", stats.grandForecast.toLocaleString() + " pcs", "Đáp ứng: " + fmtOp(stats.grandHave) + " OP hiện có", "pill-teal", "val-blue", forecastRate, "#2dd4bf", false, "jumpToDetail('input-target', '')") +
     buildNeonKpiCard("2. HỤT DO THIẾU NHÂN LỰC", "Mất sản lượng do thiếu OP đầu ca", "-" + manpowerLoss.toLocaleString() + " pcs", manpowerLoss > 0 ? "Cần điều phối OP bù hụt" : "Đủ 100% nhân lực chuyền", manpowerLoss > 0 ? "pill-orange" : "pill-green", "val-orange", manLossPct, "#f97316", manpowerLoss > 0, "openKpiDetailPopup('MANPOWER_LOSS')") +
     buildNeonKpiCard("3. HIỆU SUẤT CHUYỀN (ACTUAL VS FORECAST)", hasActual ? ("Dự báo: " + stats.grandForecast.toLocaleString() + " pcs") : "Nhập Output cuối ca để đối chiếu", hasActual ? ((perfDiff >= 0 ? "+" : "") + perfDiff.toLocaleString() + " pcs") : "Chờ Output", hasActual ? (perfDiff >= 0 ? "Vượt năng suất dự báo" : "Hụt do dừng máy / thao tác") : "Đang theo dõi trong ca", hasActual ? (perfDiff >= 0 ? "pill-green" : "pill-red") : "pill-purple", "val-purple", perfRatioPct, hasActual ? (perfDiff >= 0 ? "#34d399" : "#f43f5e") : "#8b5cf6", hasActual && perfDiff < 0, "openAreaIssuesPopup('ALL')");
 
@@ -1348,7 +1414,7 @@ function renderDashboard() {
     const safeArea = st.area.replace(/'/g, "\\'");
     if (st.gap <= -0.3) {
       deficitCount++;
-      alerts.push('<div class="alert-item"><span>⚠️ <b>Quá tải Bottleneck tại ' + st.area + ':</b> Dự báo chỉ đạt <b>' + st.forecastRate.toFixed(1) + '%</b> (' + st.forecast.toLocaleString() + '/' + st.t.toLocaleString() + ' pcs) do thiếu <b>' + Math.abs(st.gap).toFixed(1) + ' OP</b>.</span>' +
+      alerts.push('<div class="alert-item"><span>⚠️ <b>Quá tải Bottleneck tại ' + st.area + ':</b> Dự báo chỉ đạt <b>' + st.forecastRate.toFixed(1) + '%</b> (' + st.forecast.toLocaleString() + '/' + st.t.toLocaleString() + ' pcs) do thiếu <b>' + fmtOp(Math.abs(st.gap)) + ' OP</b>.</span>' +
         '<button class="alert-link-btn" onclick="jumpToDetail(\'transfer\', \'' + safeArea + '\')">🔀 Xem phương án luân chuyển →</button></div>');
     }
     if (st.o > 0 && st.o < st.t) {
@@ -1980,13 +2046,15 @@ function renderWeeklyInputTable() {
 }
 
 // =====================================================================
-// [KHUNG 20/20] TỰ ĐỘNG ĐỔI NHÃN CỘT HTML, ĐỒNG BỘ GOOGLE SHEET & 30S
+// [KHUNG 20/20] CHỐT SỔ LƯU SHEET, LỊCH SỬ TRUY VẾT & ĐỒNG BỘ 30 GIÂY
 // =====================================================================
-(function autoRenameCtHeaders() {
+(function autoRenameTableHeaders() {
   document.querySelectorAll('th').forEach(th => {
     const txt = th.innerText.trim();
     if (txt === 'CT (s)' || txt === 'Cycletime (giây)') {
       th.innerText = 'CT (phút/100 pcs)';
+    } else if (txt === 'PPH / Giờ') {
+      th.innerText = 'Tổng OP Cần';
     }
   });
   const newCtInp = document.getElementById('newCt');
@@ -1994,16 +2062,50 @@ function renderWeeklyInputTable() {
 })();
 
 let cloudSaveTimer = null;
-function scheduleCloudSave() { clearTimeout(cloudSaveTimer); cloudSaveTimer = setTimeout(syncAllDataToCloud, 1500); }
+function scheduleCloudSave() {
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(syncAllDataToCloud, 2500);
+}
+
+async function commitAndSaveSheet() {
+  const dateIso = document.getElementById('planDate').value;
+  const nowStr = new Date().toLocaleString('vi-VN');
+
+  // Chốt sổ & khóa dữ liệu ngày hiện tại
+  lockedDatesMap[dateIso] = { time: nowStr, area: currentTargetArea };
+  localStorage.setItem('factory_locked_dates', JSON.stringify(lockedDatesMap));
+
+  // Ghi vào lịch sử truy vết lưu dữ liệu
+  saveAuditLogs.unshift({
+    time: nowStr,
+    date: dateIso,
+    area: currentTargetArea,
+    action: 'LƯU SHEET & CHỐT SỔ',
+    note: 'Xác nhận lưu dữ liệu Target/Output khu vực ' + currentTargetArea
+  });
+  localStorage.setItem('factory_save_audit_logs', JSON.stringify(saveAuditLogs));
+
+  isUserTyping = false;
+  renderTargetTable();
+  await syncAllDataToCloud();
+}
 
 async function syncAllDataToCloud() {
   const gasUrl = localStorage.getItem('gas_web_app_url');
   if (!gasUrl) { setStatus('Đã lưu trên trình duyệt (Chưa dán link Google Sheet)'); return; }
-  setStatus('Đang đồng bộ báo cáo & dữ liệu lên Google Sheet...');
+  setStatus('Đang đồng bộ báo cáo & lịch sử lên Google Sheet...');
   try {
     const res = await fetch(gasUrl, {
       method: 'POST',
-      body: JSON.stringify({ workbook: db, shiftData: shiftData, shiftOpHave: shiftOpHave, baseOpStaff: baseOpStaff })
+      body: JSON.stringify({
+        workbook: db,
+        shiftData: shiftData,
+        shiftOpHave: shiftOpHave,
+        baseOpStaff: baseOpStaff,
+        transferLogs: transferLogs,
+        lockedDatesMap: lockedDatesMap,
+        saveAuditLogs: saveAuditLogs
+      })
     });
     const result = await res.json();
     setStatus(result.message || 'Đã đồng bộ toàn bộ lên Google Sheet');
@@ -2014,6 +2116,11 @@ const syncDbToGoogleSheet = syncAllDataToCloud;
 
 async function fetchFromGoogleSheet() {
   countdown = 30;
+  // Nếu người dùng đang gõ số trong ô input -> bỏ qua lần tải về này để không làm giật/mất số
+  if (isUserTyping || (document.activeElement && document.activeElement.tagName === 'INPUT')) {
+    return;
+  }
+
   const gasUrl = localStorage.getItem('gas_web_app_url');
   if (!gasUrl) return;
   try {
@@ -2025,7 +2132,20 @@ async function fetchFromGoogleSheet() {
       if (json.data.shiftData) { shiftData = json.data.shiftData; localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData)); }
       if (json.data.shiftOpHave) { shiftOpHave = json.data.shiftOpHave; localStorage.setItem('factory_shift_op_have', JSON.stringify(shiftOpHave)); }
       if (json.data.baseOpStaff) { baseOpStaff = json.data.baseOpStaff; localStorage.setItem('factory_base_op_staff', JSON.stringify(baseOpStaff)); }
-      initAllViews();
+      if (json.data.transferLogs) { transferLogs = json.data.transferLogs; localStorage.setItem('factory_transfer_logs', JSON.stringify(transferLogs)); }
+      if (json.data.lockedDatesMap) { lockedDatesMap = json.data.lockedDatesMap; localStorage.setItem('factory_locked_dates', JSON.stringify(lockedDatesMap)); }
+      if (json.data.saveAuditLogs) { saveAuditLogs = json.data.saveAuditLogs; localStorage.setItem('factory_save_audit_logs', JSON.stringify(saveAuditLogs)); }
+
+      // Chỉ vẽ lại các view tổng hợp, không vẽ lại bảng đang nhập liệu nếu người dùng đang ở tab nhập liệu
+      renderDashboard();
+      renderWeeklyView();
+      renderTransferMenu();
+      renderBaseStaffTable();
+      renderCtPreview();
+      renderResults();
+      if (!document.getElementById('menu-input-target').classList.contains('active')) {
+        renderTargetTable();
+      }
       setStatus('Đã đồng bộ đầy đủ dữ liệu từ Google Sheet');
     }
   } catch (err) { setStatus('Không thể kết nối Google Sheet'); }
@@ -2051,6 +2171,7 @@ setInterval(() => {
   if (timerEl) timerEl.innerText = countdown;
 }, 1000);
 // ==================== [HẾT TOÀN BỘ 20 KHUNG JS] ====================
+
 // =====================================================================
 // [KHUNG JS 21] POPUP GỢI Ý PHÂN BỔ MÃ CHẠY ƯU TIÊN KHI THIẾU NHÂN LỰC (OP)
 // =====================================================================
@@ -2238,3 +2359,79 @@ function applySmartAllocation(dateIso, areaName, shiftKey) {
   setStatus('Đã áp dụng phân bổ mã ưu tiên cho ' + areaName + ' (' + shiftLabel + ')');
 }
 // ==================== [HẾT KHUNG JS 21] ====================
+// =====================================================================
+// [KHUNG JS 22] XÓA DỮ LIỆU TARGET & OUTPUT CŨ (YÊU CẦU MẬT KHẨU ADMIN)
+// =====================================================================
+async function clearTestTargetOutputData(scope) {
+  // 1. Bắt buộc xác thực mật khẩu Admin
+  const pass = prompt("🔒 CẢNH BÁO BẢO MẬT:\nNhập mật khẩu Admin để thực hiện xóa dữ liệu Target & Output (Mặc định: 1234):");
+  if (pass === null) return;
+  if (pass !== ADMIN_PASS) {
+    alert("❌ Sai mật khẩu Admin! Hệ thống từ chối xóa dữ liệu.");
+    return;
+  }
+
+  const targetDate = document.getElementById('planDate').value || todayStr;
+
+  if (scope === 'DAY') {
+    const ok = confirm(
+      'Bạn có chắc chắn muốn XÓA SẠCH dữ liệu Target, Output, OP điều chỉnh, Nhật ký luân chuyển và Trạng thái chốt sổ của riêng ngày [' + targetDate + ']?\n\n(Danh mục Cycletime & Nhân sự mặc định vẫn được giữ nguyên)'
+    );
+    if (!ok) return;
+
+    // Xóa shiftData của ngày đang chọn
+    Object.keys(shiftData).forEach(k => {
+      if (k.startsWith(targetDate + '_')) delete shiftData[k];
+    });
+
+    // Xóa số OP điều chỉnh theo ngày
+    Object.keys(shiftOpHave).forEach(k => {
+      if (k.startsWith(targetDate + '_')) delete shiftOpHave[k];
+    });
+
+    // Xóa nhật ký điều chuyển & khóa chốt sổ của ngày đó
+    delete transferLogs[targetDate];
+    delete lockedDatesMap[targetDate];
+
+    saveAuditLogs.unshift({
+      time: new Date().toLocaleString('vi-VN'),
+      date: targetDate,
+      area: 'ALL',
+      action: 'XÓA DỮ LIỆU NGÀY',
+      note: 'Admin xóa dữ liệu Target/Output ngày ' + targetDate
+    });
+
+  } else if (scope === 'ALL') {
+    const ok = confirm(
+      '⚠️ CẢNH BÁO QUAN TRỌNG:\nBạn sắp XÓA TOÀN BỘ dữ liệu Target, Output, Nhật ký điều chuyển và Trạng thái chốt sổ của TẤT CẢ CÁC NGÀY từ trước đến nay!\n\n(Danh mục mã hàng CT và Nhân sự mặc định vẫn được giữ nguyên). Bạn có chắc chắn muốn tiếp tục?'
+    );
+    if (!ok) return;
+
+    shiftData = {};
+    shiftOpHave = {};
+    transferLogs = {};
+    lockedDatesMap = {};
+
+    saveAuditLogs.unshift({
+      time: new Date().toLocaleString('vi-VN'),
+      date: 'ALL',
+      area: 'ALL',
+      action: 'RESET DỮ LIỆU TEST',
+      note: 'Admin xóa sạch toàn bộ dữ liệu Target & Output cũ'
+    });
+  }
+
+  // 2. Lưu đè trạng thái mới vào localStorage
+  localStorage.setItem('factory_shift_data_v2', JSON.stringify(shiftData));
+  localStorage.setItem('factory_shift_op_have', JSON.stringify(shiftOpHave));
+  localStorage.setItem('factory_transfer_logs', JSON.stringify(transferLogs));
+  localStorage.setItem('factory_locked_dates', JSON.stringify(lockedDatesMap));
+  localStorage.setItem('factory_save_audit_logs', JSON.stringify(saveAuditLogs));
+
+  // 3. Cập nhật lại toàn bộ giao diện
+  initAllViews();
+
+  // 4. Đồng bộ ngay lên Google Sheet để ghi đè dữ liệu cũ trên Cloud
+  await syncAllDataToCloud();
+  alert("✅ Đã xóa sạch dữ liệu Target & Output cũ và đồng bộ lên Google Sheet thành công!");
+}
